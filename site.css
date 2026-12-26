@@ -1,0 +1,6 @@
+/* Added to every game on playgok.com: the link back to all games. */
+#hud a.all{width:44px;min-height:44px;display:flex;align-items:center;justify-content:center;background:#fffffff0;color:var(--ink);border-radius:var(--allr,22px)}
+#hud a.all:focus-visible{outline:4px solid var(--gold,#ffcf3f);outline-offset:3px}
+@media(max-width:359px){#hud [data-share]{display:none!important}}
+#title{pointer-events:none}
+@media(max-width:859px){[data-game=architects].home #hud{flex-direction:column;align-items:flex-end}[data-game=architects].home #hud .sp{display:none}}
