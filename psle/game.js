@@ -16,7 +16,7 @@ const day=(o=0)=>{const d=new Date;d.setDate(d.getDate()+o);return`${d.getFullYe
 // ---------- saved progress ----------
 const fresh=()=>({v:1,n:0,lv:{main:0,p4:0},group:'',sub:'math',stats:{},best:{},last:'',streak:0,daily:{},finds:[],miss:[],seen:[],cur:null,mute:false});
 const LV=GokLevel,STORE=GokProgress(KEY,'gok'),HB=GokHabit({id:'gok',get:()=>S,child:true,same:(a,b)=>a.id===b.id&&a.q===b.q,who:q=>q.sub[0]==='j'?'p4':'main',owner:S=>S.group==='p4'?'p4':'main',score:n=>n+' m'});
-const HP=GokHealth({get:()=>S,who:C=>GROUP[C.group||'p56'].lv,asking:()=>view==='dig'&&!busy,save:()=>save(),late(){msg='';HP.hurt(S.cur);finish(0,'b')}});
+const HP=GokHealth({timed:false,get:()=>S,who:C=>GROUP[C.group||'p56'].lv,asking:()=>view==='dig'&&!busy,save:()=>save(),late(){msg='';HP.hurt(S.cur);finish(0,'b')}});
 let S=fresh(),view='home',typed='',msg='',busy=false;
 // A game saved when players still chose the difficulty has no mix yet.
 const old=()=>{const C=S.cur;if(C&&!C.mix){C.mix=LV.mix(passes(C.group||'p56'),kit(Math.random));if(C.step==='pick')slot()}};
