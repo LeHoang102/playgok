@@ -1,0 +1,11 @@
+/* The clock and the hearts, the same in every Games of Knowledge game. Colours and corners come from the game's own style.css. */
+.hpbar{position:sticky;top:-12px;z-index:3;display:flex;align-items:center;gap:14px;min-height:40px;padding:4px 0;background:var(--ui);transition:background .8s}
+.hprow{display:inline-flex;flex:none;gap:3px}.hprow svg{width:27px;height:27px;fill:var(--hp,#ff5d73);stroke:#fff;stroke-width:1.6;stroke-linejoin:round}.hprow .off{fill:#00000040;stroke:#ffffff80}
+.hpclock{flex:1;display:flex;align-items:center;gap:10px}.hpclock>span{flex:1;height:12px;border-radius:6px;background:#ffffff38;overflow:hidden}.hpclock i{display:block;height:100%;border-radius:6px;background:#fff;transition:width .1s linear}
+.hpclock b{min-width:1.3em;text-align:right;font-size:21px;line-height:1;font-variant-numeric:tabular-nums}
+.hpclock.low i{background:#ffb02e}.hpclock.low b{color:#ffd27a}
+.hpline{font-weight:800}
+.hpgone{padding:12px 16px;border-radius:calc(var(--lvr,18px)*.7);background:#ffdcd6;color:#5c1220;font-size:16px;line-height:1.4}.hpgone b{display:block;font-size:21px;line-height:1.25}
+.hpown{display:flex;align-items:center;gap:8px;margin-top:6px}.hpown svg{width:22px;height:22px}
+@media(min-width:860px){.hpbar{top:-36px}}
+@media(prefers-reduced-motion:reduce){.hpclock i{transition:none}}
