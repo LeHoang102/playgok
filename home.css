@@ -30,3 +30,4 @@ footer{margin-top:40px;font-size:15px;font-weight:600;max-width:62ch}
 footer p+p{margin-top:8px}
 @media(max-width:899px){.grid:not([style*="3"]){grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:599px){.grid,.grid:not([style*="3"]){grid-template-columns:1fr;gap:12px}.tile{flex-direction:row;align-items:stretch}.tile img{width:38%;flex:none;aspect-ratio:auto;height:118px;object-position:var(--x,50%) 50%}.tile div{align-self:center;padding:11px 14px}.name{font-size:19px}.play{flex:1 1 100%}#top img{height:310px}}
+@media(min-width:600px) and (max-width:899px){.grid[style*="5"] .tile:last-child{grid-column:1/-1;flex-direction:row}.grid[style*="5"] .tile:last-child img{width:49%;flex:none}.grid[style*="5"] .tile:last-child div{align-self:center}}
