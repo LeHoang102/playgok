@@ -11,6 +11,7 @@ const day=(o=0)=>{const d=new Date;d.setDate(d.getDate()+o);return`${d.getFullYe
 // ---------- saved progress. Questions are saved by their number in the bank, so add new ones at the end of the list. ----------
 const fresh=()=>({v:1,n:0,lv:{main:0},stats:{},best:0,last:'',streak:0,daily:{},finds:[],miss:[],seen:[],cur:null,mute:false});
 const LV=GokLevel,STORE=GokProgress(KEY,'gokvn'),HB=GokHabit({id:'gok-vietnam',get:()=>S,things:'treasures',score:n=>lamps(n)});
+const HP=GokHealth({get:()=>S,asking:()=>view==='sail'&&!busy,save:()=>save(),late(){msg='';HP.hurt(S.cur);finish(0,'b')}});
 let S=fresh(),view='home',end=null,msg='',busy=false;
 // A game saved when players still chose the difficulty has no mix yet.
 const old=()=>{const C=S.cur;if(C&&!C.mix){C.mix=LV.mix(S.lv.main,kit(Math.random));if(C.step==='pick')slot()}};
@@ -30,7 +31,7 @@ function start(kind,era,code,guest){const D=kind==='duel'&&HB.read(code);const s
  const plan=kind==='era'?Array.from({length:5},()=>({era})):kind==='fix'||kind==='back'?(kind==='back'?HB.due():HB.toFix()).slice(0,7).map(q=>({q})):[...ERAS.map((_,i)=>({era:i})),{order:true}];
  S.cur={kind,...(D&&{code:D.code,guest:!!guest,first:guest&&guest.first}),era,seed,plan,mix:LV.mix(D?D.passes:S.lv.main,k,kind==='era'&&stock(era)),i:0,lit:0,log:[],used:[]};if(kind==='daily')S.cur.day=day();slot();view='sail';Voyage.jump(eraNow());Voyage.mood('idle');save();render()}
 function eraNow(){const C=S.cur,r=C.plan[C.i];return r.order?7:r.q!==undefined?Q[r.q][0]:r.era}
-function slot(){const C=S.cur,r=C.plan[C.i],k=kit(seeded(C.seed+'#'+C.i));msg='';Object.assign(C,{tries:0,out:[],res:null,boss:false,solo:false,loss:0,q:null,ev:null,set:[]});
+function slot(){const C=S.cur,r=C.plan[C.i],k=kit(seeded(C.seed+'#'+C.i));msg='';Object.assign(C,{tries:0,out:[],res:null,boss:false,solo:false,loss:0,q:null,ev:null,set:[]});HP.ask(C);
  if(r.order){const n=EVENTS.length,b=[0,1,2,3].map(j=>{const lo=Math.floor(j*n/4),hi=Math.floor((j+1)*n/4);return k.pick(Array.from({length:hi-lo},(_,i)=>lo+i))});C.ev=k.mix(b);if(C.ev.every((x,i)=>x===b[i]))C.ev.reverse();C.step='ask'}
  else if(r.q!==undefined)ask(r.q);
  else ask(LV.deal(C,nth(C),t=>{let c=Q.map((_,i)=>i).filter(i=>Q[i][0]===r.era&&Q[i][1]===t&&!C.used.includes(i));if(!c.length)return null;if(!HB.fixed(C)){const age=i=>S.seen.lastIndexOf(i),lo=Math.min(...c.map(age));c=c.filter(i=>age(i)===lo)}return k.pick(c)}))}
@@ -40,23 +41,23 @@ function ask(i){const C=S.cur;C.q=i;C.opts=kit(seeded(C.seed+'o'+i)).mix(Q[i][3]
 // A wrong answer puts out one lantern, if any is lit.
 const slip=C=>LV.lose(C,'lit',1),minus=C=>C.loss?`<p class="loss">−${lamps(C.loss)}</p>`:'';
 const wrong=()=>{const C=S.cur;slip(C);Snd.bad();Voyage.mood('dizzy');setTimeout(()=>{if(S.cur===C&&C.step==='ask')Voyage.mood('idle')},1100);save();render()};
-function answer(v){const C=S.cur;if(busy||C?.step!=='ask'||C.q===null)return;const q=Q[C.q];C.tries++;if(v===q[3][0])return finish(C.tries===1?q[1]:1,C.tries===1?'g':'h');C.out.push(v);if(C.tries<LV.tries(C))return wrong();finish(0,'b')}
+function answer(v){const C=S.cur;if(busy||C?.step!=='ask'||C.q===null)return;const q=Q[C.q];C.tries++;if(v===q[3][0])return finish(C.tries===1?q[1]:1,C.tries===1?'g':'h');C.out.push(v);if(!HP.hurt(C)&&C.tries<LV.tries(C))return wrong();finish(0,'b')}
 function tapEvent(x){const C=S.cur;if(C.step!=='ask')return;msg='';C.set=C.set.includes(x)?C.set.filter(y=>y!==x):C.set.concat(x);save();render()}
 function checkOrder(){const C=S.cur,ok=[...C.ev].sort((a,b)=>a-b),hit=C.set.filter((x,i)=>x===ok[i]).length;if(C.set.length<4)return;C.tries++;if(hit===4)return finish(C.tries===1?3:1,C.tries===1?'g':'h');
- if(C.tries<2){msg=hit?`${hit} of 4 ${hit===1?'is':'are'} in the right place. One more try, for 1 lantern.`:'None are in the right place yet. One more try, for 1 lantern.';C.set=[];return wrong()}finish(0,'b')}
-function finish(m,mark){const C=S.cur,T=C.guest?structuredClone(S):S,i=C.q;m=HB.worth(C,m);C.step='done';C.res={m,mark,lv:mark==='b'||C.guest?null:LV.win(S.lv)};if(mark==='b')slip(C);C.lit+=m;C.log.push({mark,q:i});T.n++;
+ if(!HP.hurt(C)&&C.tries<2){msg=hit?`${hit} of 4 ${hit===1?'is':'are'} in the right place. One more try, for 1 lantern.`:'None are in the right place yet. One more try, for 1 lantern.';C.set=[];return wrong()}finish(0,'b')}
+function finish(m,mark){const C=S.cur,T=C.guest?structuredClone(S):S,i=C.q;m=HB.worth(C,m);C.step='done';C.res={m,mark,lv:mark==='b'||C.guest?null:HP.win(C,LV.win(S.lv))};if(mark==='b')slip(C);C.lit+=m;C.log.push({mark,q:i});T.n++;
  if(i!==null){const k=Q[i][0],s=T.stats[k]=T.stats[k]||[0,0];s[0]++;if(mark==='g')s[1]++;C.used.push(i);T.seen=T.seen.filter(x=>x!==i).concat(i);if(mark==='g')T.miss=T.miss.filter(x=>x!==i);else if(!T.miss.includes(i))T.miss=T.miss.concat(i).slice(-30)}
  HB.note(C,i,mark,{reach:reach(C.lit),best:S.best,was:C.lit-m,now:C.lit});
  save();if(mark==='b'){Snd.bad();Voyage.mood('dizzy')}else{Snd.good();if(C.res.lv?.up||C.res.find||C.res.goal)setTimeout(Snd.good,420);Voyage.mood('happy')}render();$('#next')?.focus({preventScroll:true})}
 // Finds the player can get with this score.
 const reach=d=>FINDS.map((_,i)=>i).filter(i=>FINDS[i][3]<=d);
 async function next(){const C=S.cur;if(busy||C?.step!=='done')return;Voyage.mood('idle');
- if(C.i+1<C.plan.length){const from=eraNow();C.i++;slot();save();const to=eraNow();if(to!==from){busy=true;Snd.row();render();await Voyage.go(to);busy=false;return}return render()}
- const e={kind:C.kind,era:C.era,lit:C.lit,lost:C.lost,max:roundsMax(C),log:C.log};
+ if(!C.dead&&C.i+1<C.plan.length){const from=eraNow();C.i++;slot();save();const to=eraNow();if(to!==from){busy=true;Snd.row();render();await Voyage.go(to);busy=false;return}return render()}
+ const e={dead:C.dead,kind:C.kind,era:C.era,lit:C.lit,lost:C.lost,max:roundsMax(C),log:C.log};
  if(C.kind==='daily'||C.kind==='free'){e.best=C.lit>S.best;if(e.best)S.best=C.lit}
  if(C.kind==='daily'){if(!(C.day in S.daily)){S.daily[C.day]=C.lit;const ks=Object.keys(S.daily).sort();while(ks.length>40)delete S.daily[ks.shift()]}}
  const pool=C.guest?[]:reach(C.lit).filter(i=>!S.finds.includes(i));if(pool.length){e.find=HB.pick(pool);S.finds.push(e.find)}
- HB.finish(C,e,C.lit);S.cur=null;end=e;view='end';Voyage.mood('happy');save();render()}
+ HB.finish(C,e,C.lit);S.cur=null;end=e;view='end';Voyage.mood(e.dead?'idle':'happy');save();render()}
 
 // ---------- sound ----------
 const Snd=(()=>{let a;const tone=(f,t,d,ty='triangle',v=.13)=>{if(S.mute)return;try{a=a||new(window.AudioContext||webkitAudioContext);if(a.state==='suspended')a.resume().catch(()=>{});const o=a.createOscillator(),g=a.createGain(),n=a.currentTime+t;o.type=ty;o.frequency.setValueAtTime(f,n);g.gain.setValueAtTime(v,n);g.gain.exponentialRampToValueAtTime(.001,n+d);o.connect(g).connect(a.destination);o.start(n);o.stop(n+d)}catch{}};
@@ -79,7 +80,7 @@ const findCard=(i,gold,head)=>{const f=FINDS[i];return`<div class="card find${go
 const V={
 home(){const C=S.cur,fix=HB.toFix(),done=S.daily[day()];
  return`${HB.today('main','Sail with Gok from the Hùng kings to today. Answer questions to light the lanterns on your boat.')}
- ${LV.card(S.lv.main)}
+ ${LV.card(S.lv.main,HP.line())}
  ${C?`<button class="big" data-a="resume">Continue your voyage<small>Stop ${C.i+1} of ${C.plan.length}, ${lamps(C.lit)} lit</small></button>`:''}
  <button class="big ${C?'alt':''}" data-a="daily">Today’s voyage<small>${done!==undefined?`You lit ${lamps(done)}. Play again for practice`:'8 eras and a final round, new every day'}</small></button>
  ${HB.back()}
@@ -87,14 +88,14 @@ home(){const C=S.cur,fix=HB.toFix(),done=S.daily[day()];
  ${fix.length?`<button class="big alt" data-a="fix">Second chances<small>${fix.length} question${fix.length>1?'s':''} to get right this time</small></button>`:''}
  <div class="row"><button class="flat" data-a="eras">Timeline and practice</button><button class="flat" data-a="finds">Treasures ${S.finds.length}/${FINDS.length}</button></div>
  <button class="flat wide" data-a="duel">Challenge a friend or parent</button>
- <details><summary>How to play</summary>${LV.how}${HB.how}<p>Each stop is one era. Easy questions light 1 lantern, medium 2 and hard 3.</p><p>A wrong answer puts out 1 lantern. If you miss, you get a hint and a second try for 1 lantern.</p><p>The last round asks you to put four events in order.</p><p>Every finished voyage can bring up a treasure. The best ones need more lanterns.</p></details>
+ <details><summary>How to play</summary>${LV.how}${HP.how}${HB.how}<p>Each stop is one era. Easy questions light 1 lantern, medium 2 and hard 3.</p><p>A wrong answer puts out 1 lantern. If you miss, you get a hint and a second try for 1 lantern.</p><p>The last round asks you to put four events in order.</p><p>Every finished voyage can bring up a treasure. The best ones need more lanterns.</p></details>
  <p id="saved">${STORE.note()}</p>`},
 sail(){const C=S.cur,n=C.plan.length,r=C.plan[C.i],e=ERAS[eraNow()],dots=`<div class="dots" role="img" aria-label="Stop ${C.i+1} of ${n}">${C.plan.map((_,i)=>`<i class="${C.log[i]?C.log[i].mark:i===C.i?'now':''}"></i>`).join('')}</div>`;
- return dots+`<div class="era"><h2>${r.order?'Final round':e.n}</h2>${r.order?'':`<p><b>${e.d}</b></p>`}</div>`+(r.order?orderCard(C):qCard(C))},
+ return HP.strip(C)+dots+`<div class="era"><h2>${r.order?'Final round':e.n}</h2>${r.order?'':`<p><b>${e.d}</b></p>`}</div>`+(r.order?orderCard(C):qCard(C))},
 end(){const e=end,bad=e.log.filter(x=>x.mark==='b'&&x.q!==null),ok=e.log.filter(x=>x.mark==='g').length;
- return`<h2>${rank(e.lit,e.max)}</h2><p class="num depth">${lamp}${e.lit}<small>of ${e.max}</small></p><p>${ok} of ${e.log.length} right first time.${e.lost?` Wrong answers cost you ${lamps(e.lost)}.`:''}${e.best?' That is your new best!':''}</p>
+ return`${HP.over(e)}<h2>${rank(e.lit,e.max)}</h2><p class="num depth">${lamp}${e.lit}<small>of ${e.max}</small></p><p>${ok} of ${e.log.length} right first time.${e.lost?` Wrong answers cost you ${lamps(e.lost)}.`:''}${e.best?' That is your new best!':''}</p>
  ${e.find===undefined?'':findCard(e.find,false,'Treasure found')}
- ${LV.card(S.lv.main)}
+ ${LV.card(S.lv.main,HP.line())}
  ${HB.end(e,e.lit,S.best)}
  <button class="big" data-a="again">${e.kind==='duel'?'New question set':e.kind==='era'?'Practise this era again':'Sail again'}</button>
  <div class="row"><button class="flat" data-a="copy">Copy my result</button><button class="flat" data-a="home">Home</button></div>
@@ -103,7 +104,7 @@ eras(){return`<div class="top"><h2>Timeline</h2><button class="flat" data-a="hom
 duel:()=>HB.challenge(),
 finds(){return`<div class="top"><h2>Treasures</h2><button class="flat" data-a="home">Back</button></div><p>Finish a voyage to bring one up. More lanterns reach rarer treasures. ${HB.goldLine()}</p><div class="finds">${FINDS.map((f,i)=>S.finds.includes(i)?`<div class="card${HB.gold(i)}">${VNART.badge(f[2])}<p><b>${f[0]}</b></p><p>${f[1]}</p></div>`:`<div class="card lock">${VNART.badge(f[2])}<p><b>Not found yet</b></p><p>Needs ${lamps(f[3])}</p></div>`).join('')}</div>`}};
 
-const result=(C,why)=>{const r=C.res;return`<p class="res ${r.mark==='b'?'no':'ok'}">${r.mark==='b'?'Not this time':(r.mark==='h'?'Got it on the second try':'Right!')+(r.m?` +${lamps(r.m)}`:'')}</p>${r.mark==='b'?minus(C):''}${LV.after(r.lv)}${why}</div>${HB.after(C,findCard,false)}<button class="${HB.next(C)}" id="next" data-a="next">${C.i+1<C.plan.length?(C.plan[C.i+1].era===undefined||C.kind==='era'?'Next':'Sail on'):'See your lanterns'}</button>`};
+const result=(C,why)=>{const r=C.res;return`<p class="res ${r.mark==='b'?'no':'ok'}">${r.mark==='b'?C.late?'Time’s up!':'Not this time':(r.mark==='h'?'Got it on the second try':'Right!')+(r.m?` +${lamps(r.m)}`:'')}</p>${r.mark==='b'?minus(C):''}${LV.after(r.lv)}${HP.after(C)}${why}</div>${HB.after(C,findCard,false)}<button class="${HB.next(C)}" id="next" data-a="next">${!C.dead&&C.i+1<C.plan.length?(C.plan[C.i+1].era===undefined||C.kind==='era'?'Next':'Sail on'):'See your lanterns'}</button>`};
 function qCard(C){const q=Q[C.q],done=C.step==='done',map=q[6]==='map';
  let h=`<div class="card ask">${LV.tag(C,'',q[1],lamps(HB.worth(C,q[1])))}${picOf(q,C.opts,done)}<p class="q">${q[2]}</p>`;
  if(C.tries&&!done)h+=`${minus(C)}<p class="hint">Not quite. Hint: ${q[4]} One more try for ${lamps(HB.worth(C,1))}.</p>`;

@@ -36,7 +36,8 @@ globalThis.GokLevel={
  // Line above a question: topic, difficulty and what it is worth.
  tag:(C,topic,tier,worth)=>`<p class="tag"><span>${topic}</span><b class="${C.boss?'boss':'t'+tier}">${C.boss?C.solo?'Challenge':'Harder question':TIER[tier]}, ${worth}</b></p>${C.solo&&C.step==='ask'?'<p class="solo">One try, no hint.</p>':''}`,
  chip:p=>{const i=at(p);return`<span class="pill lvchip" role="img" aria-label="Level ${i.l}">Lv ${i.l}</span>`},
- card:p=>{const i=at(p);return`<div class="lvcard"><b class="lvnum"><small>Level</small>${i.l}</b><div><b>${more(i)}</b>${bar(i)}<span>${ahead(i.l)}</span></div></div>`},
+ // extra: a line from another file, such as the hearts left for this level.
+ card:(p,extra='')=>{const i=at(p);return`<div class="lvcard"><b class="lvnum"><small>Level</small>${i.l}</b><div><b>${more(i)}</b>${bar(i)}<span>${ahead(i.l)}</span>${extra}</div></div>`},
  after:w=>!w?'':w.up?`<p class="lvup"><b>Level ${w.l}!</b> ${w.l<=TOP?'Your next game has harder questions.':'Keep going!'}</p>`:`<p class="lvline">Level ${w.l}. ${more(w)}.</p>`,
  how:`<p>You start at level 1. Every question you pass, on the first or second try, takes you closer to the next level.</p><p>Easy and hard questions come mixed, and every fifth one is harder than the rest. The mix gets harder with every level up to level ${TOP}. From level ${SOLO}, the fifth question is a challenge: a hard question with one try and no hint.</p>`};
 }

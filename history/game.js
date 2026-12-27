@@ -13,6 +13,7 @@ const day=(o=0)=>{const d=new Date;d.setDate(d.getDate()+o);return`${d.getFullYe
 // Questions are saved by id: q = quiz, p = place on the map, t = timeline (its four events). Add new ones at the end of each list.
 const fresh=()=>({v:1,n:0,lv:{main:0},stats:{},best:0,last:'',streak:0,daily:{},finds:[],miss:[],seen:[],cur:null,mute:false});
 const LV=GokLevel,STORE=GokProgress(KEY,'gok-history'),HB=GokHabit({id:'gok-history',get:()=>S,score:n=>n+' m'});
+const HP=GokHealth({get:()=>S,asking:()=>view==='dig'&&!busy,save:()=>save(),late(){msg='';order=[];HP.hurt(S.cur);finish(0,'b')}});
 let S=fresh(),view='home',msg='',busy=false,order=[];
 const known=id=>typeof id==='string'&&(id[0]==='q'?!!Q[id.slice(1)]:id[0]==='p'?!!P[id.slice(1)]:id[0]==='t'&&id.slice(1).split('-').every(i=>T[i]));
 // A game saved when players still chose the difficulty has no mix yet.
@@ -44,7 +45,7 @@ function start(kind,topic,code,guest){const D=kind==='duel'&&HB.read(code);const
  if(kind==='topic')plan=Array(5).fill(topic);else if(kind==='fix'||kind==='back')plan=(kind==='back'?HB.due():HB.toFix()).slice(0,7).map(id=>'='+id);
  else{const s=k.mix(['map','time']);const e=D?k.mix([0,1,2,3,4,5]).map(x=>'e'+x):['e'+k.int(0,5),'here','here','here','here'];plan=[e[0],e[1],s[0],e[2],e[3],s[1],e[4]]} // a shared set has fixed eras, because 'here' depends on the player's depth
  S.cur={kind,...(D&&{code:D.code,guest:!!guest,first:guest&&guest.first}),topic,seed,plan,mix:LV.mix(D?D.passes:S.lv.main,k,isQuiz(topic)&&stock(topic)),i:0,depth:0,combo:0,log:[],used:[]};if(kind==='daily')S.cur.day=day();slot();view='dig';Scene.jump(0);Scene.mood('idle');save();render()}
-function slot(){const C=S.cur,p=C.plan[C.i],k=kit(seeded(C.seed+'#'+C.i)),free=!HB.fixed(C);msg='';order=[];C.tries=0;C.out=[];C.res=null;C.boss=C.solo=false;C.loss=0;C.id=null;
+function slot(){const C=S.cur,p=C.plan[C.i],k=kit(seeded(C.seed+'#'+C.i)),free=!HB.fixed(C);msg='';order=[];C.tries=0;C.out=[];C.res=null;HP.ask(C);C.boss=C.solo=false;C.loss=0;C.id=null;
  if(p[0]==='=')C.id=p.slice(1);else if(p==='map')C.id=place(k,C.used,free);else if(p==='time')C.id=timeline(k);
  else{C.era=p==='here'?Scene.layer(C.depth):+p[1];C.id=LV.deal(C,nth(C),t=>quiz(C.era,t,k,C.used,free))}
  C.lay=lay(C.id,k);C.step='ask'}
@@ -56,21 +57,21 @@ function answer(i){const C=S.cur;if(busy||!C||C.step!=='ask'||C.out.includes(i))
  let ok;if(q[0]==='t'){if(order.length<4)return;ok=order.every((o,n)=>C.lay[o]===n)}else ok=i===right(C);
  C.tries++;if(ok)return finish(C.tries===1?worth(q):Math.round(worth(q)/2),C.tries===1?'g':'h');
  if(q[0]==='t'){const n=order.filter((o,j)=>C.lay[o]===j).length;msg=`${n?n+' in the right place':'None in the right place yet'}. Hint: the oldest is “${evs(C)[0][1]}”.`;order=[]}else C.out.push(i);
- if(C.tries<LV.tries(C)){slip(C);Snd.bad();Scene.mood('dizzy');setTimeout(()=>{if(S.cur===C&&C.step==='ask')Scene.mood('idle')},1100);save();return render()}
+ if(!HP.hurt(C)&&C.tries<LV.tries(C)){slip(C);Snd.bad();Scene.mood('dizzy');setTimeout(()=>{if(S.cur===C&&C.step==='ask')Scene.mood('idle')},1100);save();return render()}
  finish(0,'b')}
-async function finish(m,mark){const C=S.cur,T=C.guest?structuredClone(S):S,id=C.id,k=topicOf(id);msg='';C.combo=mark==='g'?C.combo+1:0;const bonus=C.combo>=3?BONUS:0;m=HB.worth(C,m);C.res={m,bonus,mark,lv:mark==='b'||C.guest?null:LV.win(S.lv)};C.step='done';C.log.push({mark,id:mark==='b'?id:null});if(mark==='b')slip(C);C.depth+=m+bonus;T.n++;
+async function finish(m,mark){const C=S.cur,T=C.guest?structuredClone(S):S,id=C.id,k=topicOf(id);msg='';C.combo=mark==='g'?C.combo+1:0;const bonus=C.combo>=3?BONUS:0;m=HB.worth(C,m);C.res={m,bonus,mark,lv:mark==='b'||C.guest?null:HP.win(C,LV.win(S.lv))};C.step='done';C.log.push({mark,id:mark==='b'?id:null});if(mark==='b')slip(C);C.depth+=m+bonus;T.n++;
  const s=T.stats[k]=T.stats[k]||[0,0];s[0]++;if(mark==='g')s[1]++;C.used.push(id);if(id[0]!=='t')T.seen=T.seen.filter(x=>x!==id).concat(id).slice(-150);
  if(mark==='g')T.miss=T.miss.filter(x=>x!==id);else if(!T.miss.includes(id))T.miss=T.miss.concat(id).slice(-20);
  HB.note(C,id,mark,{reach:reach(C.depth),best:S.best,was:C.depth-m-bonus,now:C.depth});
  save();if(m){busy=true;Snd.dig();render();await Scene.go(C.depth,hud);busy=false;if(S.cur!==C)return;Snd.good();if(C.res.lv?.up||C.res.find||C.res.goal)setTimeout(Snd.good,300)}else{Snd.bad();Scene.mood('dizzy')}render();$('#next')?.focus({preventScroll:true})}
 // Finds the player can get with this score.
 const reach=d=>d>0?FINDS.map((_,i)=>i).filter(i=>FINDS[i][0]<=Scene.layer(d)):[];
-function next(){const C=S.cur;if(busy||!C)return;if(C.i+1<C.plan.length){C.i++;slot();Scene.mood('idle');save();return render()}
- const e={depth:C.depth,lost:C.lost,log:C.log,kind:C.kind,topic:C.topic};
+function next(){const C=S.cur;if(busy||!C)return;if(!C.dead&&C.i+1<C.plan.length){C.i++;slot();Scene.mood('idle');save();return render()}
+ const e={dead:C.dead,depth:C.depth,lost:C.lost,log:C.log,kind:C.kind,topic:C.topic};
  if(C.kind==='daily'||C.kind==='free'){e.best=C.depth>S.best;if(e.best)S.best=C.depth}
  if(C.kind==='daily'){if(!(C.day in S.daily)){S.daily[C.day]=C.depth;const ks=Object.keys(S.daily).sort();while(ks.length>40)delete S.daily[ks.shift()]}}
  const pool=C.guest?[]:reach(C.depth).filter(i=>!S.finds.includes(i));if(pool.length){e.find=HB.pick(pool);S.finds.push(e.find)}
- HB.finish(C,e,C.depth);S.cur=null;S.end=e;view='end';Scene.mood('happy');save();render()}
+ HB.finish(C,e,C.depth);S.cur=null;S.end=e;view='end';Scene.mood(e.dead?'idle':'happy');save();render()}
 
 // ---------- finds: layer, picture, name, fact ----------
 const FINDS=[
@@ -107,7 +108,7 @@ const findCard=(i,gold,head)=>{const f=FINDS[i];return`<div class="card find${go
 const V={
 home(){const C=S.cur,fix=HB.toFix(),b=S.best,done=S.daily[day()];Scene.best(b);
  return`${HB.today('main','Every right answer sends Gok deeper into the past, from the Moon landing to the first cities.')}
- ${LV.card(S.lv.main)}
+ ${LV.card(S.lv.main,HP.line())}
  ${C?`<button class="big" data-a="resume">Continue your dig<small>Question ${C.i+1} of ${C.plan.length}, ${C.depth} m down</small></button>`:''}
  <button class="big ${C?'alt':''}" data-a="daily">Today’s dig<small>${done!==undefined?`You reached ${done} m. Play again for practice`:'7 questions, new every day'}</small></button>
  ${HB.back()}
@@ -115,15 +116,15 @@ home(){const C=S.cur,fix=HB.toFix(),b=S.best,done=S.daily[day()];Scene.best(b);
  ${fix.length?`<button class="big alt" data-a="fix">Fix-it dig<small>${fix.length} question${fix.length>1?'s':''} to get right this time</small></button>`:''}
  <div class="row"><button class="flat" data-a="topics">Eras and progress</button><button class="flat" data-a="finds">My finds ${S.finds.length}/${FINDS.length}</button></div>
  <button class="flat wide" data-a="duel">Challenge a friend or parent</button>
- <details><summary>How to play</summary>${LV.how}${HB.how}<p>Harder questions dig deeper: easy 10 m, medium 20 m, hard 35 m. Every wrong answer takes away 5 m. The deeper you are, the older the questions get.</p><p>Map rounds ask you to find a place. Timeline rounds ask you to put four events in order.</p><p>If you miss, you get a hint and a second try for half the depth. Three right in a row adds 5 m to every dig until you miss.</p></details>
+ <details><summary>How to play</summary>${LV.how}${HP.how}${HB.how}<p>Harder questions dig deeper: easy 10 m, medium 20 m, hard 35 m. Every wrong answer takes away 5 m. The deeper you are, the older the questions get.</p><p>Map rounds ask you to find a place. Timeline rounds ask you to put four events in order.</p><p>If you miss, you get a hint and a second try for half the depth. Three right in a row adds 5 m to every dig until you miss.</p></details>
  <p id="saved">${STORE.note()}</p>`},
 dig(){const C=S.cur,n=C.plan.length,dots=`<div class="dots" role="img" aria-label="Question ${C.i+1} of ${n}">${C.plan.map((_,i)=>`<i class="${C.log[i]?C.log[i].mark:i===C.i?'now':''}"></i>`).join('')}</div>`;
  const streak=C.step==='ask'&&!C.tries&&C.combo>=2?`<p class="fine">${C.combo} in a row! The next right answer digs ${BONUS} m extra.</p>`:'';
- return dots+streak+card(C)},
+ return HP.strip(C)+dots+streak+card(C)},
 end(){const e=S.end,L=Scene.layer(e.depth),bad=e.log.filter(x=>x.id),ok=e.log.filter(x=>x.mark==='g').length;
- return`<h2>${e.depth?eras[L]:'Still at the surface'}</h2><p class="num depth">${e.depth} m</p><p>${ok} of ${e.log.length} right first time.${e.lost?` Wrong answers cost you ${e.lost} m.`:''}${e.best?' That is your new best!':L===5?' You reached the first civilisations!':''}</p>
+ return`${HP.over(e)}<h2>${e.depth?eras[L]:'Still at the surface'}</h2><p class="num depth">${e.depth} m</p><p>${ok} of ${e.log.length} right first time.${e.lost?` Wrong answers cost you ${e.lost} m.`:''}${e.best?' That is your new best!':L===5?' You reached the first civilisations!':''}</p>
  ${e.find===undefined?'':findCard(e.find,false,'You found')}
- ${LV.card(S.lv.main)}
+ ${LV.card(S.lv.main,HP.line())}
  ${HB.end(e,e.depth,S.best)}
  <button class="big" data-a="again">${e.kind==='duel'?'New question set':'Dig again'}</button>
  <div class="row"><button class="flat" data-a="copy">Copy my result</button><button class="flat" data-a="home">Home</button></div>
@@ -138,7 +139,7 @@ function card(C){const id=C.id,n=id.slice(1),done=C.step==='done',ok=right(C);le
  else if(id[0]==='p'){const p=P[n];why=p[4];hint=C.out.length?`Pin ${LET[C.out[0]]} is ${low(P[C.lay[C.out[0]]][0])}.`:'';const mk={};C.lay.forEach((_,i)=>mk[i]=cls(i));h+=`<p class="q">Where is ${low(p[0])}?</p><p class="clue">${p[1]}. Tap a pin or a letter.</p>${PIC.map(C.lay.map(i=>[P[i][2],P[i][3]]),mk)}<div class="four">${C.lay.map((_,i)=>`<button class="opt ${cls(i)}" data-a="opt" data-v="${i}" aria-label="Pin ${LET[i]}" ${off(i)}>${LET[i]}</button>`).join('')}</div>`}
  else{const E=evs(C);h+=`<p class="q">Put these in order, oldest first.</p>`;if(done){why='';h+=`<div class="opts">${E.map((e,i)=>evRow(e,i+1,1)).join('')}</div>`}
   else h+=`<p class="clue">Tap the oldest event, then the next. Tap again to undo.</p><div class="opts">${C.lay.map((o,i)=>{const at=order.indexOf(i);return`<button class="opt ev ${at<0?'':'on'}" data-a="ev" data-v="${i}" aria-pressed="${at>=0}"><i>${at<0?'':at+1}</i>${PIC.icon(E[o][2],50)}<span>${E[o][1]}</span></button>`}).join('')}</div>${msg?`${minus(C)}<p class="hint">${msg} One more try for half the depth.</p>`:''}<button class="big" data-a="send" ${order.length<4?'disabled':''}>Dig!</button>`}
- if(done){const r=C.res;return h+(r.mark==='b'?`<p class="res no">Too hard to dig through</p>${minus(C)}`:`<p class="res ok">${r.mark==='h'?'Got it on the second try':'Right!'} +${r.m+r.bonus} m</p>`)+LV.after(r.lv)+(r.bonus?`<p class="fine">Includes ${r.bonus} m for ${C.combo} in a row.</p>`:'')+(why?`<p>${why}</p>`:'')+`</div>${HB.after(C,findCard,busy)}<button class="${HB.next(C)}" id="next" data-a="next" ${busy?'disabled':''}>${C.i+1<C.plan.length?'Next':'See how deep you got'}</button>`}
+ if(done){const r=C.res;return h+(r.mark==='b'?`<p class="res no">${C.late?'Time’s up!':'Too hard to dig through'}</p>${minus(C)}`:`<p class="res ok">${r.mark==='h'?'Got it on the second try':'Right!'} +${r.m+r.bonus} m</p>`)+LV.after(r.lv)+HP.after(C)+(r.bonus?`<p class="fine">Includes ${r.bonus} m for ${C.combo} in a row.</p>`:'')+(why?`<p>${why}</p>`:'')+`</div>${HB.after(C,findCard,busy)}<button class="${HB.next(C)}" id="next" data-a="next" ${busy?'disabled':''}>${!C.dead&&C.i+1<C.plan.length?'Next':'See how deep you got'}</button>`}
  if(C.tries&&id[0]!=='t')h+=`${minus(C)}<p class="hint">${id[0]==='q'?'Hint: ':''}${hint} One more try for half the depth.</p>`;
  return h+'</div>'}
 

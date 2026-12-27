@@ -12,6 +12,7 @@ const day=(o=0)=>{const d=new Date;d.setDate(d.getDate()+o);return`${d.getFullYe
 // ---------- saved progress ----------
 const fresh=()=>({v:1,n:0,lv:{main:0},sub:'mix',stats:{},best:{},last:'',streak:0,daily:{},finds:[],miss:[],seen:[],cur:null,mute:false});
 const LV=GokLevel,STORE=GokProgress(KEY,'gok-ee'),HB=GokHabit({id:'gok-electrical',get:()=>S,same:(a,b)=>a.id===b.id&&a.q===b.q,things:'parts',score:n=>n+' MW'});
+const HP=GokHealth({get:()=>S,asking:()=>view==='dig'&&!busy,save:()=>save(),late(){msg='';HP.hurt(S.cur);finish(0,'b')}});
 let S=fresh(),view='home',typed='',msg='',busy=false;
 // A game saved when players still chose the difficulty has no mix yet.
 const old=()=>{const C=S.cur;if(C&&!C.mix){C.mix=LV.mix(S.lv.main,kit(Math.random));if(C.step==='pick')slot()}};
@@ -35,7 +36,7 @@ function start(kind,topic,code,guest){const D=kind==='duel'&&HB.read(code);if(D)
  else if(kind==='fix'||kind==='back')plan=(kind==='back'?HB.due():HB.toFix()).slice(0,7).map(q=>({q}));
  else{const a=k.mix(BANK.sets.core),b=k.mix(BANK.sets.power),p=sub==='mix'?[a[0],b[0],a[1],b[1],a[2]]:sub==='core'?a:b;plan=[p[0],p[1],'fault',p[2],p[3],'fault',p[4]]}
  S.cur={kind,...(D&&{code:D.code,guest:!!guest,first:guest&&guest.first}),sub:kind==='fix'||kind==='back'?'fix':sub,topic,seed,plan,mix:LV.mix(D?D.passes:S.lv.main,k,topic&&stock(topic)),i:0,depth:0,combo:0,log:[],used:[]};if(kind==='daily')S.cur.day=day();slot();view='dig';Scene.jump(0);Scene.mood('idle');save();render()}
-function slot(){const C=S.cur,p=C.plan[C.i],k=kit(seeded(C.seed+'#'+C.i));typed='';msg='';C.tries=0;C.nudge=0;C.out=[];C.res=null;C.boss=C.solo=false;C.loss=0;C.q=null;
+function slot(){const C=S.cur,p=C.plan[C.i],k=kit(seeded(C.seed+'#'+C.i));typed='';msg='';C.tries=0;C.nudge=0;C.out=[];C.res=null;HP.ask(C);C.boss=C.solo=false;C.loss=0;C.q=null;
  if(p.q){C.q=p.q;C.step='ask'}
  else if(p==='fault'){C.q=fault(k,C.used);C.step='ask'}
  else{C.q=LV.deal(C,nth(C),x=>make(p,x,k,C.used,!HB.fixed(C)));C.step='ask'}}
@@ -51,22 +52,22 @@ function answer(v){if(busy)return;const C=S.cur;if(!C||C.step!=='ask')return;con
  else{const x=parse(v);if(x===null){msg=v?'I can’t read that number. Try again.':'Type your answer first.';return render()}right=close(x,q);
   if(!right&&!C.nudge&&x>0&&q.a>0&&!q.exact){const e=Math.log10(x/q.a);if(Math.abs(e)>.9&&[3,6].some(n=>Math.abs(Math.abs(e)-n)<.009)){C.nudge=1;msg=`Right digits, wrong unit. The answer is in ${q.unit}.`;typed='';return render()}}}
  msg='';C.tries++;if(right)return finish(C.tries===1?M[q.tier]:Math.round(M[q.tier]/2),C.tries===1?'g':'h');
- C.out.push(v);typed='';if(C.tries<LV.tries(C)){slip(C);Snd.bad();Scene.mood('dizzy');setTimeout(()=>{if(S.cur===C&&C.step==='ask')Scene.mood('idle')},1100);save();return render()}
+ C.out.push(v);typed='';if(!HP.hurt(C)&&C.tries<LV.tries(C)){slip(C);Snd.bad();Scene.mood('dizzy');setTimeout(()=>{if(S.cur===C&&C.step==='ask')Scene.mood('idle')},1100);save();return render()}
  finish(0,'b')}
-async function finish(m,mark){const C=S.cur,T=C.guest?structuredClone(S):S,q=C.q,first=mark==='g';C.combo=first?C.combo+1:0;const bonus=C.combo>=3?BONUS:0;m=HB.worth(C,m);C.res={m,bonus,mark,lv:mark==='b'||C.guest?null:LV.win(S.lv)};C.step='done';C.log.push({mark,t:q.topic,q:mark==='b'?q:null});if(mark==='b')slip(C);C.depth+=m+bonus;T.n++;
+async function finish(m,mark){const C=S.cur,T=C.guest?structuredClone(S):S,q=C.q,first=mark==='g';C.combo=first?C.combo+1:0;const bonus=C.combo>=3?BONUS:0;m=HB.worth(C,m);C.res={m,bonus,mark,lv:mark==='b'||C.guest?null:HP.win(C,LV.win(S.lv))};C.step='done';C.log.push({mark,t:q.topic,q:mark==='b'?q:null});if(mark==='b')slip(C);C.depth+=m+bonus;T.n++;
  if(q){const k=q.topic,s=T.stats[k]=T.stats[k]||[0,0];s[0]++;if(mark==='g')s[1]++;C.used.push(q.id);T.seen=T.seen.filter(x=>x!==q.id).concat(q.id).slice(-150);
   const same=x=>x.id===q.id&&x.q===q.q;if(mark==='g')T.miss=T.miss.filter(x=>!same(x));else if(!T.miss.some(same))T.miss=T.miss.concat(q).slice(-20)}
  HB.note(C,q,mark,{reach:reach(C.depth),best:S.best[C.sub]||0,was:C.depth-m-bonus,now:C.depth});
  save();if(m){busy=true;Snd.dig();render();await Scene.go(C.depth,hud);busy=false;if(S.cur!==C)return;Snd.good();if(C.res.lv?.up||C.res.find||C.res.goal)setTimeout(Snd.good,300)}else{Snd.bad();Scene.mood('dizzy')}render();$('#next')?.focus({preventScroll:true})}
 // Finds the player can get with this score.
 const reach=d=>d>0?FINDS.map((_,i)=>i).filter(i=>FINDS[i].l<=Scene.zone(d)):[];
-function next(){const C=S.cur;if(busy||!C)return;if(C.i+1<C.plan.length){C.i++;slot();Scene.mood('idle');save();return render()}
+function next(){const C=S.cur;if(busy||!C)return;if(!C.dead&&C.i+1<C.plan.length){C.i++;slot();Scene.mood('idle');save();return render()}
  // dig over
- const e={depth:C.depth,lost:C.lost,log:C.log,kind:C.kind,sub:C.sub,topic:C.topic};
+ const e={dead:C.dead,depth:C.depth,lost:C.lost,log:C.log,kind:C.kind,sub:C.sub,topic:C.topic};
  if(C.kind==='daily'||C.kind==='free'){e.best=C.depth>(S.best[C.sub]||0)&&C.depth>0;if(e.best)S.best[C.sub]=C.depth}
  if(C.kind==='daily'){const k=C.day+'|'+C.sub;if(!(k in S.daily)){S.daily[k]=C.depth;const ks=Object.keys(S.daily).sort();while(ks.length>40)delete S.daily[ks.shift()]}}
  const pool=C.guest?[]:reach(C.depth).filter(i=>!S.finds.includes(i));if(pool.length){e.find=HB.pick(pool);S.finds.push(e.find)}
- HB.finish(C,e,C.depth);S.cur=null;S.end=e;view='end';Scene.mood('happy');save();render()}
+ HB.finish(C,e,C.depth);S.cur=null;S.end=e;view='end';Scene.mood(e.dead?'idle':'happy');save();render()}
 
 // ---------- finds ----------
 const FINDS=[
@@ -100,7 +101,7 @@ const V={
 home(){const C=S.cur,fix=HB.toFix(),b=S.best[S.sub],done=S.daily[day()+'|'+S.sub];
  return`${HB.today('main','The city has lost power. Answer electrical engineering questions to send Zap down the line and switch it back on.')}
  <div class="subs" role="group" aria-label="Question set">${Object.entries(SUB).map(([k,v])=>`<button data-a="sub" data-v="${k}" aria-pressed="${S.sub===k}">${v}</button>`).join('')}</div>
- ${LV.card(S.lv.main)}
+ ${LV.card(S.lv.main,HP.line())}
  ${C?`<button class="big" data-a="resume">Continue your shift<small>Question ${C.i+1} of ${C.plan.length}, ${C.depth} MW restored</small></button>`:''}
  <button class="big ${C?'alt':''}" data-a="daily">Today’s shift<small>${done!==undefined?`You restored ${done} MW. Play again for practice`:'7 questions, new every day'}</small></button>
  ${HB.back()}
@@ -108,16 +109,16 @@ home(){const C=S.cur,fix=HB.toFix(),b=S.best[S.sub],done=S.daily[day()+'|'+S.sub
  ${fix.length?`<button class="big alt" data-a="fix">Repair shift<small>${fix.length} question${fix.length>1?'s':''} to get right this time</small></button>`:''}
  <div class="row"><button class="flat" data-a="topics">Topics and progress</button><button class="flat" data-a="finds">Parts shelf ${S.finds.length}/${FINDS.length}</button></div>
  <button class="flat wide" data-a="duel">Challenge a friend or parent</button>
- <details><summary>How to play</summary>${LV.how}${HB.how}<p>Harder questions restore more power: easy 10 MW, medium 20 MW, hard 35 MW. Every wrong answer takes away 5 MW.</p><p>In “Find the fault”, read the measurements and tap the failed part for 25 MW.</p><p>If you miss, you get a hint and a second try for half the power. Three right in a row adds 5 MW each time until you miss.</p><p>Typed answers within 2% count as right, so three figures are enough. Have a calculator ready.</p></details>
+ <details><summary>How to play</summary>${LV.how}${HP.how}${HB.how}<p>Harder questions restore more power: easy 10 MW, medium 20 MW, hard 35 MW. Every wrong answer takes away 5 MW.</p><p>In “Find the fault”, read the measurements and tap the failed part for 25 MW.</p><p>If you miss, you get a hint and a second try for half the power. Three right in a row adds 5 MW each time until you miss.</p><p>Typed answers within 2% count as right, so three figures are enough. Have a calculator ready.</p></details>
  <p id="saved">${STORE.note()}</p>
  <p class="soon">Supply values follow Singapore and IEC practice: 230/400 V, 50 Hz. This is for practice only, so check the current code before real work.</p>`},
 dig(){const C=S.cur,n=C.plan.length;const dots=`<div class="dots" role="img" aria-label="Question ${C.i+1} of ${n}">${C.plan.map((_,i)=>`<i class="${C.log[i]?(C.log[i].mark):i===C.i?'now':''}"></i>`).join('')}</div>`;
  const streak=C.step==='ask'&&!C.tries&&C.combo>=2?`<p class="fine">${C.combo} in a row! The next right answer adds ${BONUS} MW extra.</p>`:'';
- return dots+streak+qCard(C)},
+ return HP.strip(C)+dots+streak+qCard(C)},
 end(){const e=S.end,L=Scene.ZONES[Scene.zone(e.depth)],bad=e.log.filter(x=>x.q),ok=e.log.filter(x=>x.mark==='g').length;
- return`<h2>${e.depth?`Power is back to the ${L.name.toLowerCase()}`:'Still in the dark'}</h2><p class="num depth">${e.depth} MW</p><p>${ok} of ${e.log.length} right first time.${e.lost?` Wrong answers cost you ${e.lost} MW.`:''}${e.best?' That is your new best!':e.depth>=200?' The whole city is lit!':''}</p>
+ return`${HP.over(e)}<h2>${e.depth?`Power is back to the ${L.name.toLowerCase()}`:'Still in the dark'}</h2><p class="num depth">${e.depth} MW</p><p>${ok} of ${e.log.length} right first time.${e.lost?` Wrong answers cost you ${e.lost} MW.`:''}${e.best?' That is your new best!':e.depth>=200?' The whole city is lit!':''}</p>
  ${e.find===undefined?'':findCard(e.find,false,'You found')}
- ${LV.card(S.lv.main)}
+ ${LV.card(S.lv.main,HP.line())}
  ${HB.end(e,e.depth,S.best[e.sub]||0)}
  <button class="big" data-a="again">${e.kind==='duel'?'New question set':e.kind==='topic'?'Practise this topic again':'Start another shift'}</button>
  <div class="row"><button class="flat" data-a="copy">Copy my result</button><button class="flat" data-a="home">Home</button></div>
@@ -126,8 +127,8 @@ topics(){return`<div class="top"><h2>Topics</h2><button class="flat" data-a="hom
 duel:()=>HB.challenge(),
 finds(){return`<div class="top"><h2>Parts shelf</h2><button class="flat" data-a="home">Back</button></div><p>Each shift brings back one part. The rarer ones are further down the line. ${HB.goldLine()}</p><div class="finds">${FINDS.map((f,i)=>S.finds.includes(i)?`<div class="card${HB.gold(i)}">${ic(f.s)}<b>${f.n}</b><p>${f.f}</p></div>`:`<div class="card lock">${ic(f.s)}<b>${Scene.ZONES[f.l].name}</b><p>Restore ${Scene.ZONES[f.l].at||1} MW to find it.</p></div>`).join('')}</div>`}};
 const pad=()=>`<div class="keys">${['7','8','9','⌫','4','5','6','.','1','2','3','0'].map(k=>`<button data-a="key" data-v="${k}" ${k==='⌫'?'aria-label="Delete"':''}>${k}</button>`).join('')}<button class="go" data-a="send">Send power</button></div>`;
-function result(C,why,extra=''){const r=C.res,t=r.mark==='b'?`<p class="res no">Still dark here</p>${minus(C)}`:`<p class="res ok">${r.mark==='h'?'Right on the second try':'Right!'} +${r.m+r.bonus} MW</p>`;
- return`${t}${LV.after(r.lv)}${r.bonus?`<p class="fine">Includes ${r.bonus} MW for ${C.combo} in a row.</p>`:''}${extra}<p>${why}</p></div>${HB.after(C,findCard,busy)}<button class="${HB.next(C)}" id="next" data-a="next" ${busy?'disabled':''}>${C.i+1<C.plan.length?'Next':'See how far you got'}</button>`}
+function result(C,why,extra=''){const r=C.res,t=r.mark==='b'?`<p class="res no">${C.late?'Time’s up!':'Still dark here'}</p>${minus(C)}`:`<p class="res ok">${r.mark==='h'?'Right on the second try':'Right!'} +${r.m+r.bonus} MW</p>`;
+ return`${t}${LV.after(r.lv)}${HP.after(C)}${r.bonus?`<p class="fine">Includes ${r.bonus} MW for ${C.combo} in a row.</p>`:''}${extra}<p>${why}</p></div>${HB.after(C,findCard,busy)}<button class="${HB.next(C)}" id="next" data-a="next" ${busy?'disabled':''}>${!C.dead&&C.i+1<C.plan.length?'Next':'See how far you got'}</button>`}
 const nb=s=>s.replace(/(\d) (V|A|mA|W|kW|kVA|MVA|kV|Hz|kHz|MHz|Ω|mΩ|kΩ|MΩ|mH|kA|Ah|ms|mV|pu)(?![A-Za-z])/g,'$1\u00a0$2');
 function qCard(C){const q=C.q,done=C.step==='done',st=o=>C.out.includes(o)?'no':done&&o===q.ok?'yes':'',two=q.opts&&q.opts.every(o=>o.replace(/<[^>]+>/g,'').length<21);
  const pic=q.pic.replace(/data-v="([^"]+)" class="spot"/g,(m,o)=>`data-v="${o}" class="spot ${st(o)}"`);let h=`<div class="card">${q.topic==='fault'?'<p class="res">Find the fault</p>':LV.tag(C,topicName(q.topic),q.tier,HB.worth(C,M[q.tier])+' MW')}<p class="q">${nb(q.q)}</p>${pic}`;

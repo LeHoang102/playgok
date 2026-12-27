@@ -50,11 +50,11 @@ globalThis.GokHabit=({id,get,same=(a,b)=>a===b,who=()=>'main',owner=()=>'main',c
    :`<div class="hbday"><b>Today: ${c} of ${GOAL} questions</b><div class="lvbar" aria-hidden="true"><i style="width:${c/GOAL*100}%"></i></div>${t?`<span>${t}</span>`:''}</div>`)},
   worth:(C,n)=>C.kind==='back'?n*2:n,
   // Between the answer card and the Next button. card(i, gold, heading) draws one find.
-  after(C,card,busy){const r=C.res,last=C.i+1>=C.plan.length;return(r.passed?`<p class="hbbest">You passed your best of ${score(r.passed)}!</p>`:'')
+  after(C,card,busy){const r=C.res,last=C.dead||C.i+1>=C.plan.length;return(r.passed?`<p class="hbbest">You passed your best of ${score(r.passed)}!</p>`:'')
    +(r.find?card(r.find.i,r.find.gold,r.find.gold?'It turned golden':'Surprise find'):'')
    +(r.goal?`<div class="hbdone"><b>Daily goal done!</b> That is ${GOAL} questions today. ${child?'Well done! You can stop here.':'You can stop here, or play on.'}</div>`:'')
    +(r.goal&&!last?`<button class="big${child?'':' alt'}" data-a="home" ${busy?'disabled':''}>Stop for today<small>Your place is saved</small></button>`:'')},
-  next:C=>C.res.goal&&child&&C.i+1<C.plan.length?'big alt':'big',
+  next:C=>C.res.goal&&child&&!C.dead&&C.i+1<C.plan.length?'big alt':'big',
   end(e,n,best,w='main'){let h=!e.best&&best&&(e.kind==='daily'||e.kind==='free')?`<p class="hbbest">Your best is ${score(best)}.</p>`:'';
    if(e.code)h+=e.guest?`<div class="card hbset"><p class="q">Same questions, two scores</p><div class="two"><p>First player<b>${score(e.first)}</b></p><p>Second player<b>${score(n)}</b></p></div><p>${n===e.first?'It is a tie!':n>e.first?'The second player wins this one.':'The first player wins this one.'}</p></div>`
     :`<div class="card hbset"><p class="q">Your code: <b class="code">${e.code}</b></p><p>Anyone who enters it in this game gets the same questions. Then compare your scores.${e.prev!=null?` Your first score on this set was ${score(e.prev)}.`:''}</p><button class="opt" data-a="guest">Pass to a second player on this device. Their answers do not change your progress.</button></div>`;

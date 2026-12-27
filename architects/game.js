@@ -12,6 +12,7 @@ const day=(o=0)=>{const d=new Date;d.setDate(d.getDate()+o);return`${d.getFullYe
 // ---------- saved progress ----------
 const fresh=()=>({v:1,n:0,lv:{main:0},sub:'mix',stats:{},best:{},last:'',streak:0,daily:{},finds:[],miss:[],seen:[],cur:null,mute:false});
 const LV=GokLevel,STORE=GokProgress(KEY,'gok'),HB=GokHabit({id:'gok-architects',get:()=>S,same:(a,b)=>a.id===b.id&&a.q===b.q,things:'sketches',score:n=>fl(n)});
+const HP=GokHealth({get:()=>S,asking:()=>view==='dig'&&!busy,save:()=>save(),late(){msg='';HP.hurt(S.cur);finish(0,'b')}});
 let S=fresh(),view='home',typed='',msg='',busy=false;
 // A game saved when players still chose the difficulty has no mix yet.
 const old=()=>{const C=S.cur;if(C&&!C.mix){C.mix=LV.mix(S.lv.main,kit(Math.random));if(C.step==='pick')slot()}};
@@ -41,7 +42,7 @@ function start(kind,topic,code,guest){const D=kind==='duel'&&HB.read(code);if(D)
   let ds=Object.keys(PIC.spots);if(kind!=='daily'&&!D){const age=d=>Math.max(-1,...S.seen.map((x,i)=>x.startsWith('mark-'+d)?i:-1)),lo=Math.min(...ds.map(age));ds=ds.filter(d=>age(d)===lo)}const d=k.pick(ds);
   plan=[t[0],t[1],{spot:[d,k.int(0,PIC.spots[d].m.length-1)]},t[2],t[3],{name:k.int(0,BANK.names.length-1)},t[4]]}
  S.cur={kind,...(D&&{code:D.code,guest:!!guest,first:guest&&guest.first}),sub:kind==='fix'||kind==='back'?'fix':sub,topic,seed,plan,mix:LV.mix(D?D.passes:S.lv.main,k,topic&&stock(topic)),i:0,depth:0,combo:0,log:[],used:[]};if(kind==='daily')S.cur.day=day();slot();view='dig';Scene.jump(0);Scene.mood('idle');save();render()}
-function slot(){const C=S.cur,p=C.plan[C.i],k=kit(seeded(C.seed+'#'+C.i));typed='';msg='';C.tries=0;C.out=[];C.res=null;C.boss=C.solo=false;C.loss=0;C.q=null;C.nm=null;C.said='';C.step='ask';
+function slot(){const C=S.cur,p=C.plan[C.i],k=kit(seeded(C.seed+'#'+C.i));typed='';msg='';C.tries=0;C.out=[];C.res=null;HP.ask(C);C.boss=C.solo=false;C.loss=0;C.q=null;C.nm=null;C.said='';C.step='ask';
  if(p.q)C.q=p.q;else if(p.spot)C.q=spotQ(...p.spot);else if(p.name>=0)C.nm={i:p.name};
  else{C.q=LV.deal(C,nth(C),x=>make(p,x,k,C.used,!HB.fixed(C)));C.step='ask'}}
 
@@ -53,23 +54,23 @@ const wobble=C=>{Snd.bad();Scene.mood('dizzy');setTimeout(()=>{if(S.cur===C&&C.s
 function answer(v){if(busy)return;const C=S.cur;if(!C||C.step!=='ask')return;if(C.nm)return nameIt(v);const q=C.q;if(C.out.includes(v)&&q.opts)return;let right;
  if(q.opts)right=v===q.ok;else{const x=parse(v);if(x===null){msg=v?'I can’t read that number. Try again.':'Type your answer first.';return render()}right=Math.abs(x-q.a)<1e-6}
  msg='';C.tries++;if(right)return finish(C.tries===1?M[q.tier]:Math.floor(M[q.tier]/2),C.tries===1?'g':'h');
- C.out.push(v);typed='';if(C.tries<LV.tries(C)){slip(C);wobble(C);save();return render()}finish(0,'b')}
+ C.out.push(v);typed='';if(!HP.hurt(C)&&C.tries<LV.tries(C)){slip(C);wobble(C);save();return render()}finish(0,'b')}
 function nameIt(v){const C=S.cur,d=BANK.names[C.nm.i],t=v.trim();if(!t){msg='Type your answer first.';return render()}const m=BANK.match(d,t);C.tries++;
  if(m){C.said=m.name;return finish(M[m.tier],'n'+m.tier)}
- typed='';msg=`“${esc(t)}” is not on Gok’s list. The list is not complete, so it may still be right. Try another one.`;if(C.tries>=3)return finish(0,'b');wobble(C);save();render()}
-async function finish(m,mark){const C=S.cur,T=C.guest?structuredClone(S):S,q=C.q,first=mark==='g'||mark[0]==='n';C.combo=first?C.combo+1:0;const bonus=C.combo>=3?BONUS:0;m=HB.worth(C,m);C.res={m,bonus,mark,lv:mark==='b'||C.guest?null:LV.win(S.lv)};C.step='done';C.log.push({mark,q:mark==='b'&&q?q:null});if(mark==='b')slip(C);C.depth+=m+bonus;T.n++;
+ typed='';msg=`“${esc(t)}” is not on Gok’s list. The list is not complete, so it may still be right. Try another one.`;if(C.tries>=3){HP.hurt(C);return finish(0,'b')}wobble(C);save();render()}
+async function finish(m,mark){const C=S.cur,T=C.guest?structuredClone(S):S,q=C.q,first=mark==='g'||mark[0]==='n';C.combo=first?C.combo+1:0;const bonus=C.combo>=3?BONUS:0;m=HB.worth(C,m);C.res={m,bonus,mark,lv:mark==='b'||C.guest?null:HP.win(C,LV.win(S.lv))};C.step='done';C.log.push({mark,q:mark==='b'&&q?q:null});if(mark==='b')slip(C);C.depth+=m+bonus;T.n++;
  if(q){const s=T.stats[q.topic]=T.stats[q.topic]||[0,0];s[0]++;if(mark==='g')s[1]++;C.used.push(q.id);T.seen=T.seen.filter(x=>x!==q.id).concat(q.id).slice(-200);
   const same=x=>x.id===q.id&&x.q===q.q;if(mark==='g')T.miss=T.miss.filter(x=>!same(x));else if(!T.miss.some(same))T.miss=T.miss.concat(q).slice(-20)}
  HB.note(C,q,mark,{reach:reach(C.depth),best:S.best[C.sub]||0,was:C.depth-m-bonus,now:C.depth});
  save();if(m){busy=true;Snd.dig();render();await Scene.go(C.depth,hud);busy=false;if(S.cur!==C)return;Snd.good();if(C.res.lv?.up||C.res.find||C.res.goal)setTimeout(Snd.good,300)}else{Snd.bad();Scene.mood('dizzy')}render();$('#next')?.focus({preventScroll:true})}
 // Finds the player can get with this score.
 const reach=d=>d>0?FINDS.map((_,i)=>i).filter(i=>FINDS[i].l<=Scene.layer(d)):[];
-function next(){const C=S.cur;if(busy||!C)return;if(C.i+1<C.plan.length){C.i++;slot();Scene.mood('idle');save();return render()}
- const e={depth:C.depth,lost:C.lost,log:C.log,kind:C.kind,sub:C.sub,topic:C.topic};
+function next(){const C=S.cur;if(busy||!C)return;if(!C.dead&&C.i+1<C.plan.length){C.i++;slot();Scene.mood('idle');save();return render()}
+ const e={dead:C.dead,depth:C.depth,lost:C.lost,log:C.log,kind:C.kind,sub:C.sub,topic:C.topic};
  if(C.kind==='daily'||C.kind==='free'){e.best=C.depth>(S.best[C.sub]||0);if(e.best)S.best[C.sub]=C.depth}
  if(C.kind==='daily'){const k=C.day+'|'+C.sub;if(!(k in S.daily)){S.daily[k]=C.depth;const ks=Object.keys(S.daily).sort();while(ks.length>40)delete S.daily[ks.shift()]}}
  const pool=C.guest?[]:reach(C.depth).filter(i=>!S.finds.includes(i));if(pool.length){e.find=HB.pick(pool);S.finds.push(e.find)}
- HB.finish(C,e,C.depth);S.cur=null;S.end=e;view='end';Scene.mood('happy');save();render()}
+ HB.finish(C,e,C.depth);S.cur=null;S.end=e;view='end';Scene.mood(e.dead?'idle':'happy');save();render()}
 
 // ---------- the sketchbook: one landmark for each finished tower ----------
 const FINDS=[
@@ -103,7 +104,7 @@ const V={
 home(){const C=S.cur,fix=HB.toFix(),b=S.best[S.sub],done=S.daily[day()+'|'+S.sub];
  return`${HB.today('main','Answer architecture questions to raise Gok’s tower, from temple to sky garden.')}
  <div class="subs" role="group" aria-label="Subject">${Object.entries(SUB).map(([k,v])=>`<button data-a="sub" data-v="${k}" aria-pressed="${S.sub===k}">${v}</button>`).join('')}</div>
- ${LV.card(S.lv.main)}
+ ${LV.card(S.lv.main,HP.line())}
  ${C?`<button class="big" data-a="resume">Continue your tower<small>Question ${C.i+1} of ${C.plan.length}, ${fl(C.depth)} so far</small></button>`:''}
  <button class="big ${C?'alt':''}" data-a="daily">Today’s tower<small>${done!==undefined?`You built ${fl(done)}. Play again for practice`:'7 questions, new every day'}</small></button>
  ${HB.back()}
@@ -111,15 +112,15 @@ home(){const C=S.cur,fix=HB.toFix(),b=S.best[S.sub],done=S.daily[day()+'|'+S.sub
  ${fix.length?`<button class="big alt" data-a="fix">Snag list<small>${fix.length} question${fix.length>1?'s':''} to put right</small></button>`:''}
  <div class="row"><button class="flat" data-a="topics">Topics and progress</button><button class="flat" data-a="finds">Sketchbook ${S.finds.length}/${FINDS.length}</button></div>
  <button class="flat wide" data-a="duel">Challenge a friend or parent</button>
- <details><summary>How to play</summary>${LV.how}${HB.how}<p>Harder questions add more floors: easy 2, medium 4, hard 7. Every wrong answer takes away 1 floor.</p><p>If you miss, you get a hint and a second try for half the floors.</p><p>In a mark-up round, tap the right letter on the drawing.</p><p>In a “Name one” round, many answers are right and rarer ones add more floors. We chose the ratings, they do not come from other players. You only lose points there if all three tries miss.</p><p>From three right in a row, each right answer adds an extra floor until you miss.</p><p>Technical questions teach general principles. Check your local code before you use a figure on a real project.</p></details>
+ <details><summary>How to play</summary>${LV.how}${HP.how}${HB.how}<p>Harder questions add more floors: easy 2, medium 4, hard 7. Every wrong answer takes away 1 floor.</p><p>If you miss, you get a hint and a second try for half the floors.</p><p>In a mark-up round, tap the right letter on the drawing.</p><p>In a “Name one” round, many answers are right and rarer ones add more floors. We chose the ratings, they do not come from other players. You only lose points there if all three tries miss.</p><p>From three right in a row, each right answer adds an extra floor until you miss.</p><p>Technical questions teach general principles. Check your local code before you use a figure on a real project.</p></details>
  <p id="saved">${STORE.note()}</p>`},
 dig(){const C=S.cur,n=C.plan.length,dots=`<div class="dots" role="img" aria-label="Question ${C.i+1} of ${n}">${C.plan.map((_,i)=>`<i class="${C.log[i]?(C.log[i].mark[0]==='n'?'g':C.log[i].mark):i===C.i?'now':''}"></i>`).join('')}</div>`;
  const streak=C.step==='ask'&&!C.tries&&C.combo>=2?`<p class="fine">${C.combo} in a row! The next right answer adds an extra floor.</p>`:'';
- return dots+streak+(C.nm?nameCard(C):qCard(C))},
+ return HP.strip(C)+dots+streak+(C.nm?nameCard(C):qCard(C))},
 end(){const e=S.end,l=Scene.LAYERS[Scene.layer(e.depth)],bad=e.log.filter(x=>x.q),ok=e.log.filter(x=>x.mark==='g'||x.mark[0]==='n').length;
- return`<h2>${e.depth?l.name:'Still on the ground'}</h2><p class="num depth">${fl(e.depth)}</p><p>${ok} of ${e.log.length} right first time.${e.lost?` Wrong answers cost you ${fl(e.lost)}.`:''}${e.best?' That is your new best!':''}${e.depth>=40?' You reached the garden in the sky!':''}</p>
+ return`${HP.over(e)}<h2>${e.depth?l.name:'Still on the ground'}</h2><p class="num depth">${fl(e.depth)}</p><p>${ok} of ${e.log.length} right first time.${e.lost?` Wrong answers cost you ${fl(e.lost)}.`:''}${e.best?' That is your new best!':''}${e.depth>=40?' You reached the garden in the sky!':''}</p>
  ${e.find===undefined?'':findCard(e.find,false,'New sketch')}
- ${LV.card(S.lv.main)}
+ ${LV.card(S.lv.main,HP.line())}
  ${HB.end(e,e.depth,S.best[e.sub]||0)}
  <button class="big" data-a="again">${e.kind==='duel'?'New question set':e.kind==='topic'?'Build with this topic again':e.kind==='fix'&&HB.toFix().length?'Back to the snag list':'Build another tower'}</button>
  <div class="row"><button class="flat" data-a="copy">Copy my result</button><button class="flat" data-a="home">Home</button></div>
@@ -129,8 +130,8 @@ topics(){const row=k=>{const[a,b]=S.stats[k]||[0,0],p=a?Math.round(b/a*100):0;re
 duel:()=>HB.challenge(),
 finds(){return`<div class="top"><h2>Sketchbook</h2><button class="flat" data-a="home">Back</button></div><p>Each tower earns a new sketch. Taller towers earn later ones. ${HB.goldLine()}</p><div class="finds">${FINDS.map((f,i)=>S.finds.includes(i)?`<div class="card${HB.gold(i)}">${PIC.show(f.p)}<b class="lab">${f.n}</b><p>${f.f}</p></div>`:`<div class="card lock">${PIC.show(f.p)}<b class="lab">${Scene.LAYERS[f.l].name}</b><p>Build ${fl(Scene.LAYERS[f.l].at||1)} to earn it.</p></div>`).join('')}</div>`}};
 const pad=()=>`<div class="keys">${['7','8','9','⌫','4','5','6','00','1','2','3','.','0'].map(k=>`<button data-a="key" data-v="${k}" ${k==='⌫'?'aria-label="Delete"':''}>${k}</button>`).join('')}<button class="go" data-a="send">Build</button></div>`;
-function result(C,why,extra=''){const r=C.res,t=r.mark==='b'?`<p class="res no">No floors this time</p>${minus(C)}`:`<p class="res ok">${r.mark==='h'?'Got it on the second try':{n1:'Good one',n2:'Clever answer',n3:'Rare answer!'}[r.mark]||'Right!'} +${fl(r.m+r.bonus)}</p>`;
- return`${t}${LV.after(r.lv)}${r.bonus?`<p class="fine">Includes an extra floor for ${C.combo} in a row.</p>`:''}${extra}<p>${why}</p></div>${HB.after(C,findCard,busy)}<button class="${HB.next(C)}" id="next" data-a="next" ${busy?'disabled':''}>${C.i+1<C.plan.length?'Next':'See your tower'}</button>`}
+function result(C,why,extra=''){const r=C.res,t=r.mark==='b'?`<p class="res no">${C.late?'Time’s up!':'No floors this time'}</p>${minus(C)}`:`<p class="res ok">${r.mark==='h'?'Got it on the second try':{n1:'Good one',n2:'Clever answer',n3:'Rare answer!'}[r.mark]||'Right!'} +${fl(r.m+r.bonus)}</p>`;
+ return`${t}${LV.after(r.lv)}${HP.after(C)}${r.bonus?`<p class="fine">Includes an extra floor for ${C.combo} in a row.</p>`:''}${extra}<p>${why}</p></div>${HB.after(C,findCard,busy)}<button class="${HB.next(C)}" id="next" data-a="next" ${busy?'disabled':''}>${!C.dead&&C.i+1<C.plan.length?'Next':'See your tower'}</button>`}
 function qCard(C){const q=C.q,done=C.step==='done';let h=`<div class="card">${LV.tag(C,topicName(q.topic),q.tier,fl(HB.worth(C,M[q.tier])))}<p class="q">${q.q.replace(/(\d) (mm|m|m²|°C)(?![a-z])/g,'$1\u00a0$2')}</p>${picOf(q,done,C.out)}`;
  if(q.opts)h+=`<div class="opts ${q.spot?'abc':''}">${q.opts.map((o,i)=>`<button class="opt ${C.out.includes(o)?'no':done&&o===q.ok?'yes':''}" data-a="opt" data-v="${i}" ${done||C.out.includes(o)?'disabled':''}>${o}</button>`).join('')}</div>`;
  if(done)return h+result(C,q.why,q.opts?'':`<p class="lab">Answer: ${ansText(q)}</p>`);
