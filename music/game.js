@@ -12,6 +12,7 @@ const day=(o=0)=>{const d=new Date;d.setDate(d.getDate()+o);return`${d.getFullYe
 // ---------- saved progress ----------
 const fresh=()=>({v:1,n:0,lv:{main:0},stats:{},best:0,last:'',streak:0,daily:{},finds:[],miss:[],seen:[],cur:null,mute:false,quiet:false});
 const LV=GokLevel,STORE=GokProgress(KEY,'gok'),HB=GokHabit({id:'gok-music',get:()=>S,same:(a,b)=>keyOf(a)===keyOf(b),score:n=>num(n)+' fans'});
+const HP=GokHealth({get:()=>S,asking:()=>view==='dig'&&!busy&&!(S.cur.hears===1&&Snd.beat!==null),save:()=>save(),late(){msg='';Snd.stop();HP.hurt(S.cur);finish(0,'b')}});
 let S=fresh(),view='home',typed='',msg='',busy=false,band=0;
 // A game saved when players still chose the difficulty has no mix yet.
 const old=()=>{const C=S.cur;if(C&&!C.mix){C.mix=LV.mix(S.lv.main,kit(Math.random));if(C.step==='pick')slot()}};
@@ -35,13 +36,13 @@ function start(kind,topic,code,guest){const D=kind==='duel'&&HB.read(code),quiet
  if(kind==='topic')plan=Array(5).fill(topic);else if(kind==='fix'||kind==='back')plan=(kind==='back'?HB.due():HB.toFix()).slice(0,7).map(q=>({q}));
  else{plan=k.mix(Object.keys(B.topics)).map(t=>t==='ear'&&quiet?'read':t);plan.splice(3,0,{name:k.int(0,B.names.length-1)})}
  S.cur={kind,...(D&&{code:D.code,guest:!!guest,first:guest&&guest.first}),topic,seed,plan,mix:LV.mix(D?D.passes:S.lv.main,k,topic&&stock(topic)),i:0,fans:0,combo:0,log:[],used:[],on:[]};if(kind==='daily')S.cur.day=day();slot();view='dig';Stage.set(0,[]);Stage.mood('idle');save();render();if(S.cur.q)autoplay()}
-function slot(){const C=S.cur,p=C.plan[C.i],k=kit(seeded(C.seed+'#'+C.i));typed='';msg='';C.tries=0;C.out=[];C.res=null;C.boss=C.solo=false;C.loss=0;C.q=null;C.nm=null;C.said='';
+function slot(){const C=S.cur,p=C.plan[C.i],k=kit(seeded(C.seed+'#'+C.i));typed='';msg='';C.tries=0;C.out=[];C.res=null;C.hears=0;HP.ask(C);C.boss=C.solo=false;C.loss=0;C.q=null;C.nm=null;C.said='';
  if(p.q){C.q=p.q;C.step='ask'}else if(p.name!==undefined){C.nm=p.name;C.step='ask'}
  else{C.q=LV.deal(C,nth(C),x=>make(p,x,k,C.used,!HB.fixed(C)));C.step='ask'}}
 
 // ---------- playing sounds ----------
 let eqT=0;const eq=()=>{cancelAnimationFrame(eqT);const el=panel.querySelector('.eq');if(!el)return;const f=()=>{const v=Snd.level;[...el.children].forEach((b,i)=>b.style.height=8+v*46*(.45+.55*Math.abs(Math.sin(i*1.7+v*5)))+'px');if(Snd.beat!==null)eqT=requestAnimationFrame(f);else[...el.children].forEach(b=>b.style.height='8px')};f()};
-const hear=()=>{const q=S.cur?.q;if(!q?.play)return;if(Snd.mute)A.mute();stopBand();Snd.play(q.play.e,q.play.bpm,q.play.v,()=>eq());eq()};
+const hear=()=>{const q=S.cur?.q;if(!q?.play)return;if(Snd.mute)A.mute();stopBand();S.cur.hears=(S.cur.hears||0)+1;Snd.play(q.play.e,q.play.bpm,q.play.v,()=>eq());eq()};
 const autoplay=()=>{if(S.cur?.q?.play&&S.cur.step==='ask')setTimeout(()=>{if(S.cur?.step==='ask'&&S.cur.q?.play&&!Snd.mute)hear()},250)};
 const stopBand=()=>{band++;Stage.playing(false)};
 const playBand=(on,bars)=>{if(Snd.mute||!on.length)return;const id=++band;Stage.playing(true);Snd.band(on,bars,()=>{if(id===band){Stage.playing(false);const b=$('#band');if(b)b.textContent='Play it again'}})};
@@ -52,12 +53,12 @@ const slip=C=>{if(LV.lose(C,'fans',LOSS))Stage.add(C.fans)},minus=C=>{const n=C.
 const maxTries=C=>C.q.opts.length>2?LV.tries(C):1;
 function answer(v){if(busy)return;const C=S.cur;if(!C||C.step!=='ask')return;if(C.nm!==null)return nameIt(v);const q=C.q;Snd.stop();msg='';C.tries++;
  if(v===q.ok)return finish(C.tries===1?M[q.tier]:M[q.tier]/2,C.tries===1?'g':'h');
- C.out.push(v);if(C.tries<maxTries(C)){slip(C);Snd.fx('bad');wobble(C);save();return render()}finish(0,'b')}
+ C.out.push(v);if(!HP.hurt(C)&&C.tries<maxTries(C)){slip(C);Snd.fx('bad');wobble(C);save();return render()}finish(0,'b')}
 const wobble=C=>{Stage.mood('dizzy');setTimeout(()=>{if(S.cur===C&&C.step==='ask')Stage.mood('idle')},1200)};
 function nameIt(v){const C=S.cur,d=B.names[C.nm],t=v.trim();if(!t){msg='Type your answer first.';return render()}const m=B.match(d,t),tier=m?m.tier:0;C.tries++;
  if(tier){C.said=t;return finish(M[tier],'n'+tier)}
- typed='';msg=m?m.msg:`“${esc(t)}” is not on Gok’s list. It may still be right, but try another one.`;if(C.tries>=3)return finish(0,'b');Snd.fx('bad');wobble(C);save();render()}
-function finish(m,mark){const C=S.cur,T=C.guest?structuredClone(S):S,q=C.q,first=mark==='g'||mark[0]==='n';C.combo=first?C.combo+1:0;const bonus=C.combo>=3?BONUS:0;m=HB.worth(C,m);C.res={m,bonus,mark,lv:mark==='b'||C.guest?null:LV.win(S.lv)};C.step='done';C.log.push({mark,t:q?q.topic:'name',q:mark==='b'&&q?q:null});if(mark==='b')slip(C);C.fans+=m+bonus;T.n++;
+ typed='';msg=m?m.msg:`“${esc(t)}” is not on Gok’s list. It may still be right, but try another one.`;if(C.tries>=3){HP.hurt(C);return finish(0,'b')}Snd.fx('bad');wobble(C);save();render()}
+function finish(m,mark){const C=S.cur,T=C.guest?structuredClone(S):S,q=C.q,first=mark==='g'||mark[0]==='n';C.combo=first?C.combo+1:0;const bonus=C.combo>=3?BONUS:0;m=HB.worth(C,m);C.res={m,bonus,mark,lv:mark==='b'||C.guest?null:HP.win(C,LV.win(S.lv))};C.step='done';C.log.push({mark,t:q?q.topic:'name',q:mark==='b'&&q?q:null});if(mark==='b')slip(C);C.fans+=m+bonus;T.n++;
  if(q){const s=T.stats[q.topic]=T.stats[q.topic]||[0,0];s[0]++;if(mark==='g')s[1]++;C.used.push(q.id[0]==='f'?q.id:keyOf(q));if(q.id[0]==='f')T.seen=T.seen.filter(x=>x!==q.id).concat(q.id).slice(-150);
   const same=x=>keyOf(x)===keyOf(q);if(mark==='g')T.miss=T.miss.filter(x=>!same(x));else if(!T.miss.some(same))T.miss=T.miss.concat(q).slice(-14)}
  HB.note(C,q,mark,{reach:reach(C.fans),best:S.best,was:C.fans-m-bonus,now:C.fans});
@@ -65,12 +66,12 @@ function finish(m,mark){const C=S.cur,T=C.guest?structuredClone(S):S,q=C.q,first
  save();render();$('#next')?.focus({preventScroll:true})}
 // Finds the player can get with this score.
 const reach=d=>d>0?FINDS.map((_,i)=>i).filter(i=>FINDS[i].v<=Stage.idx(d)):[];
-function next(){const C=S.cur;if(!C||C.step!=='done')return;stopBand();Snd.stop();if(C.i+1<C.plan.length){C.i++;slot();Stage.mood('idle');save();render();return autoplay()}
- const e={fans:C.fans,lost:C.lost,log:C.log,kind:C.kind,topic:C.topic,on:C.on,n:C.plan.length};
+function next(){const C=S.cur;if(!C||C.step!=='done')return;stopBand();Snd.stop();if(!C.dead&&C.i+1<C.plan.length){C.i++;slot();Stage.mood('idle');save();render();return autoplay()}
+ const e={dead:C.dead,fans:C.fans,lost:C.lost,log:C.log,kind:C.kind,topic:C.topic,on:C.on,n:C.plan.length};
  if(C.kind==='daily'||C.kind==='free'){e.best=C.fans>S.best;if(e.best)S.best=C.fans}
  if(C.kind==='daily'){if(!(C.day in S.daily)){S.daily[C.day]=C.fans;const ks=Object.keys(S.daily).sort();while(ks.length>40)delete S.daily[ks.shift()]}}
  const pool=C.guest?[]:reach(C.fans).filter(i=>!S.finds.includes(i));if(pool.length){e.find=HB.pick(pool);S.finds.push(e.find)}
- HB.finish(C,e,C.fans);S.cur=null;S.end=e;view='end';Stage.mood(e.fans?'happy':'idle');save();render();if(e.on.length){if(!Snd.mute)Snd.fx('clap');setTimeout(()=>{if(view==='end'&&S.end===e)playBand(e.on,8)},500)}}
+ HB.finish(C,e,C.fans);S.cur=null;S.end=e;view='end';Stage.mood(e.fans&&!e.dead?'happy':'idle');save();render();if(e.on.length){if(!Snd.mute)Snd.fx('clap');setTimeout(()=>{if(view==='end'&&S.end===e)playBand(e.on,8)},500)}}
 
 // ---------- backstage finds ----------
 const FINDS=[
@@ -96,7 +97,7 @@ const findCard=(i,gold,head)=>{const f=FINDS[i];return`<div class="card find${go
 const V={
 home(){const C=S.cur,fix=HB.toFix(),b=S.best,done=S.daily[day()];
  return`${HB.today('main','Answer music questions to fill the stage. Each one you get right adds a player to the band.')}
- ${LV.card(S.lv.main)}
+ ${LV.card(S.lv.main,HP.line())}
  ${C?`<button class="big" data-a="resume">Back to your show<small>Song ${C.i+1} of ${C.plan.length}, ${num(C.fans)} fans so far</small></button>`:''}
  <button class="big ${C?'alt':''}" data-a="daily">Today’s show<small>${done!==undefined?`You drew ${num(done)} fans. Play again for practice`:'7 songs, new every day'}</small></button>
  ${HB.back()}
@@ -105,16 +106,16 @@ home(){const C=S.cur,fix=HB.toFix(),b=S.best,done=S.daily[day()];
  <div class="row"><button class="flat" data-a="topics">Topics and progress</button><button class="flat" data-a="finds">Backstage ${S.finds.length}/${FINDS.length}</button></div>
  <button class="flat wide" data-a="duel">Challenge a friend or parent</button>
  <button class="sw" role="switch" aria-checked="${S.quiet}" data-a="quiet"><i></i><span>Skip listening questions</span></button>
- <details><summary>How to play</summary>${LV.how}${HB.how}<p>Harder questions bring in more fans: easy 100, medium 200, hard 350. Every wrong answer loses 50 fans.</p><p>If you miss, you get a hint and a second try for half the fans. Questions with only two choices give you one try.</p><p>In a “Name one” song there are many right answers. Rarer answers bring more fans. We chose the ratings, they do not come from other players. You only lose points there if all three tries miss.</p><p>Three right in a row adds 50 fans to every song until you miss.</p><p>No sound? Turn up the volume and switch off silent mode.</p></details>
+ <details><summary>How to play</summary>${LV.how}${HP.how}<p>In a listening question, the clock waits while the tune plays for the first time.</p>${HB.how}<p>Harder questions bring in more fans: easy 100, medium 200, hard 350. Every wrong answer loses 50 fans.</p><p>If you miss, you get a hint and a second try for half the fans. Questions with only two choices give you one try.</p><p>In a “Name one” song there are many right answers. Rarer answers bring more fans. We chose the ratings, they do not come from other players. You only lose points there if all three tries miss.</p><p>Three right in a row adds 50 fans to every song until you miss.</p><p>No sound? Turn up the volume and switch off silent mode.</p></details>
  <p id="saved">${STORE.note()}</p>`},
 dig(){const C=S.cur,n=C.plan.length;const dots=`<div class="dots" role="img" aria-label="Song ${C.i+1} of ${n}">${C.plan.map((_,i)=>`<i class="${C.log[i]?(C.log[i].mark[0]==='n'?'g':C.log[i].mark):i===C.i?'now':''}"></i>`).join('')}</div>`;
  const streak=C.step==='ask'&&!C.tries&&C.combo>=2?`<p class="fine">${C.combo} in a row! The next right answer brings ${BONUS} extra fans.</p>`:'';
- return dots+streak+(C.nm!==null?nameCard(C):qCard(C))},
+ return HP.strip(C)+dots+streak+(C.nm!==null?nameCard(C):qCard(C))},
 end(){const e=S.end,bad=e.log.filter(x=>x.q),ok=e.log.filter(x=>x.mark==='g'||x.mark[0]==='n').length,miss=Stage.PLAYERS.slice(0,e.n).filter((_,i)=>!e.on.includes(i)).map(p=>p[0]);
- return`<h2>${e.fans?Stage.VENUES[Stage.idx(e.fans)].name:'An empty stage'}</h2><p class="num depth">${num(e.fans)} fans</p><p>${ok} of ${e.log.length} right first time.${e.lost?` Wrong answers cost you ${num(e.lost)} fans.`:''}${e.best?' That is your biggest crowd yet!':''} ${miss.length?`Your band is missing ${miss.length>1?miss.slice(0,-1).join(', ')+' and '+miss.at(-1):miss[0]}.`:'Everyone is on stage!'}</p>
+ return`${HP.over(e)}<h2>${e.fans?Stage.VENUES[Stage.idx(e.fans)].name:'An empty stage'}</h2><p class="num depth">${num(e.fans)} fans</p><p>${ok} of ${e.log.length} right first time.${e.lost?` Wrong answers cost you ${num(e.lost)} fans.`:''}${e.best?' That is your biggest crowd yet!':''} ${miss.length?`Your band is missing ${miss.length>1?miss.slice(0,-1).join(', ')+' and '+miss.at(-1):miss[0]}.`:'Everyone is on stage!'}</p>
  ${e.on.length?`<button class="big alt" id="band" data-a="band">Hear your band</button>`:''}
  ${e.find===undefined?'':findCard(e.find,false,'Found backstage')}
- ${LV.card(S.lv.main)}
+ ${LV.card(S.lv.main,HP.line())}
  ${HB.end(e,e.fans,S.best)}
  <button class="big" data-a="again">${e.kind==='duel'?'New question set':e.kind==='topic'?'Play this topic again':'Play a new show'}</button>
  <div class="row"><button class="flat" data-a="copy">Copy my result</button><button class="flat" data-a="home">Home</button></div>
@@ -122,8 +123,8 @@ end(){const e=S.end,bad=e.log.filter(x=>x.q),ok=e.log.filter(x=>x.mark==='g'||x.
 topics(){return`<div class="top"><h2>Topics</h2><button class="flat" data-a="home">Back</button></div><p>Bars show how often you were right first time. Play a topic for 5 songs.</p><div>${Object.entries(B.topics).map(([k,v])=>{const[a,b]=S.stats[k]||[0,0];return`<div class="tp"><b>${v}</b><div class="m"><i style="width:${a?Math.round(b/a*100):0}%"></i></div><span>${a?`${b} of ${a} right first time`:'Not tried yet'}</span><button data-a="topic" data-v="${k}" aria-label="Play ${v}">Play</button></div>`}).join('')}</div>`},
 duel:()=>HB.challenge(),
 finds(){return`<div class="top"><h2>Backstage</h2><button class="flat" data-a="home">Back</button></div><p>Every show turns up something new. The best things are in bigger venues. ${HB.goldLine()}</p><div class="finds">${FINDS.map((f,i)=>S.finds.includes(i)?`<div class="card${HB.gold(i)}">${pic(f.i)}<b>${f.n}</b><p>${f.f}</p></div>`:`<div class="card lock">${pic(f.i)}<b>${Stage.VENUES[f.v].name}</b><p>Draw ${num(Stage.VENUES[f.v].at||100)} fans to find it.</p></div>`).join('')}</div>`}};
-function result(C,why,extra=''){const r=C.res,p=Stage.PLAYERS[C.i],t=r.mark==='b'?`<p class="res no">Off key this time</p>${minus(C)}`:`<p class="res ok">${r.mark==='h'?'Got it on the second try':{n1:'Good one',n2:'Clever answer',n3:'Rare answer!'}[r.mark]||'Right!'} +${r.m+r.bonus} fans</p>`;
- return`${t}${LV.after(r.lv)}${extra}<p>${why}</p><p class="join">${r.m?`${p[2]} joins on ${p[0]}.`:`The ${p[0]} spot stays empty.`}${r.bonus?` Includes ${r.bonus} fans for ${C.combo} in a row.`:''}</p></div>${HB.after(C,findCard,false)}<button class="${HB.next(C)}" id="next" data-a="next">${C.i+1<C.plan.length?'Next song':'Start the show'}</button>`}
+function result(C,why,extra=''){const r=C.res,p=Stage.PLAYERS[C.i],t=r.mark==='b'?`<p class="res no">${C.late?'Time’s up!':'Off key this time'}</p>${minus(C)}`:`<p class="res ok">${r.mark==='h'?'Got it on the second try':{n1:'Good one',n2:'Clever answer',n3:'Rare answer!'}[r.mark]||'Right!'} +${r.m+r.bonus} fans</p>`;
+ return`${t}${LV.after(r.lv)}${HP.after(C)}${extra}<p>${why}</p><p class="join">${r.m?`${p[2]} joins on ${p[0]}.`:`The ${p[0]} spot stays empty.`}${r.bonus?` Includes ${r.bonus} fans for ${C.combo} in a row.`:''}</p></div>${HB.after(C,findCard,false)}<button class="${HB.next(C)}" id="next" data-a="next">${!C.dead&&C.i+1<C.plan.length?'Next song':'Start the show'}</button>`}
 function qCard(C){const q=C.q,done=C.step==='done';let h=`<div class="card">${LV.tag(C,B.topics[q.topic],q.tier,HB.worth(C,M[q.tier])+' fans')}<p class="q">${q.q}</p>${q.play?`<button class="play" data-a="hear">${pic('gramophone')}<span>${done?'Hear it again':'Tap to listen'}</span><span class="eq" aria-hidden="true">${'<i></i>'.repeat(7)}</span></button>`:q.pic}`;
  h+=`<div class="opts">${q.opts.map((o,i)=>`<button class="opt ${C.out.includes(o)?'no':done&&o===q.ok?'yes':''}" data-a="opt" data-v="${i}" ${q.svg?`aria-label="Rhythm ${i+1}"`:''} ${done||C.out.includes(o)?'disabled':''}>${o}</button>`).join('')}</div>`;
  if(done)return h+(q.after||'')+result(C,q.why);

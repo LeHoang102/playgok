@@ -10,6 +10,7 @@ const day=(o=0)=>{const d=new Date;d.setDate(d.getDate()+o);return`${d.getFullYe
 // ---------- saved progress: this browser, and the player's private cloud copy when signed in ----------
 const fresh=()=>({v:1,n:0,lv:{main:0},stats:{},best:0,last:'',streak:0,daily:{},finds:[],miss:[],seen:[],cur:null,mute:false});
 const LV=GokLevel,STORE=GokProgress(KEY,'gok-civil'),HB=GokHabit({id:'gok-civil',get:()=>S,same:(a,b)=>a.id===b.id&&a.svg===b.svg,things:'landmarks',score:n=>n+' m'});
+const HP=GokHealth({get:()=>S,asking:()=>view==='run'&&!busy,save:()=>save(),late(){msg='';HP.hurt(S.cur);finish(0,'b')}});
 let S=fresh(),view='home',typed='',msg='',busy=false;
 const sound=()=>({hurt:0,top:0,wreck:[],lost:0,falls:0});
 const load=o=>{if(o&&o.v===1){S={...fresh(),...o,lv:o.lv||LV.from(o.stats)};if(S.cur){S.cur={...sound(),...S.cur};if(S.cur.step==='pick')slot()}}}; // 'pick': saved when players still chose a span
@@ -31,16 +32,16 @@ function start(kind,topic,code,guest){const D=kind==='duel'&&HB.read(code);const
  else if(kind==='fix'||kind==='back')plan=(kind==='back'?HB.due():HB.toFix()).slice(0,7).map(q=>({q}));
  else{const t=k.mix(Object.keys(TOP)),e=k.mix(BANK.est.map((_,i)=>i));const a=t.slice(0,5).map(ask);plan=[a[0],a[1],{est:e[0]},a[2],a[3],{est:e[1]},a[4]]}
  S.cur={kind,...(D&&{code:D.code,guest:!!guest,first:guest&&guest.first}),topic,seed,plan,i:0,depth:0,combo:0,log:[],used:[],...sound()};if(kind==='daily')S.cur.day=day();slot();view='run';Scene.jump(0);save();render()}
-function slot(){const C=S.cur,p=C.plan[C.i],k=kit(seeded(C.seed+'#'+C.i));typed='';msg='';Object.assign(C,{boss:!!p.boss,solo:!!p.solo,tries:0,out:[],res:null,hit:null,q:null,est:null,step:'ask'});
+function slot(){const C=S.cur,p=C.plan[C.i],k=kit(seeded(C.seed+'#'+C.i));typed='';msg='';Object.assign(C,{boss:!!p.boss,solo:!!p.solo,tries:0,out:[],res:null,hit:null,q:null,est:null,step:'ask'});HP.ask(C);
  if(p.q)C.q=p.q;
  else if(p.est!==undefined){const e=BANK.est[p.est],r=.12+k.R()*.2;C.est=p.est;C.val=snap(e,e.lo+(e.hi-e.lo)*(k.R()<.5?r:1-r))}
  else C.q=make(p.t||p,p.tier||2,k,C.used,!HB.fixed(C))}
 const snap=(e,v)=>+(e.lo+Math.round((v-e.lo)/e.step)*e.step).toFixed(2);
 
 // ---------- damage ----------
-// Every wrong answer takes LOSS metres and opens a crack. The third open crack brings down FALL metres more and clears the cracks.
+// Every wrong answer takes LOSS metres and opens a crack. The third open crack, or running out of hearts, brings down FALL metres more and clears the cracks.
 // A right answer on the first try mends one crack. The length never goes below 0.
-function hit(C){if(!C.depth)return C.hit={loss:0};const a=C.depth;C.top=Math.max(C.top,a);C.hurt++;const fell=C.hurt>=CRACKS;C.depth=Math.max(0,a-LOSS-(fell?FALL:0));if(fell){C.falls++;C.wreck=C.wreck.concat(C.depth+6).slice(-4)}if(fell||!C.depth)C.hurt=0;C.lost+=a-C.depth;return C.hit={loss:a-C.depth,fell}}
+function hit(C){if(!C.depth)return C.hit={loss:0};const a=C.depth;C.top=Math.max(C.top,a);C.hurt++;const fell=C.hurt>=CRACKS||!!C.dead;C.depth=Math.max(0,a-LOSS-(fell?FALL:0));if(fell){C.falls++;C.wreck=C.wreck.concat(C.depth+6).slice(-4)}if(fell||!C.depth)C.hurt=0;C.lost+=a-C.depth;return C.hit={loss:a-C.depth,fell}}
 const crash=C=>{const h=C.hit;h.fell?Snd.fall():Snd.bad();return h.loss?Scene.lose(C.depth,{hurt:C.hurt,wreck:C.wreck,fell:h.fell}):(Scene.mood('bad'),Promise.resolve())};
 const calmDown=C=>setTimeout(()=>{if(S.cur===C&&!busy)Scene.mood('idle')},1100);
 const state=C=>C.hurt?`${C.hurt===1?'One crack is':'Two cracks are'} open. ${C.hurt===1?'Two more wrong answers':'One more wrong answer'} will bring part of the bridge down.`:'';
@@ -52,22 +53,22 @@ function answer(v){if(busy)return;const C=S.cur;if(!C||C.step!=='ask'||!C.q)retu
  if(q.opts)right=v===q.ok;
  else{const x=parse(v);if(x===null){msg=v?'That number can’t be read. Try again.':'Type your answer first.';return render()}right=Math.abs(x-q.a)<=(q.tol||q.a*.01)+1e-9}
  msg='';C.tries++;if(right)return finish(C.tries===1?M[q.tier]:Math.round(M[q.tier]/2),C.tries===1?'g':'h');
- C.out.push(v);typed='';if(C.tries<LV.tries(C)){hit(C);crash(C);calmDown(C);save();return render()}
+ C.out.push(v);typed='';if(!HP.hurt(C)&&C.tries<LV.tries(C)){hit(C);crash(C);calmDown(C);save();return render()}
  finish(0,'b')}
-function guess(){const C=S.cur;if(busy||!C||C.step!=='ask'||C.est===null)return;const e=BANK.est[C.est],d=Math.abs(C.val-e.a)/e.a;C.off=d;const t=d<=.05?3:d<=.15?2:d<=.3?1:0;finish(M[t],t?'n'+t:'b')}
-async function finish(m,mark){const C=S.cur,T=C.guest?structuredClone(S):S,q=C.q,first=mark==='g'||mark[0]==='n';C.hit=mark==='b'?hit(C):null;const mend=first&&C.hurt>0;if(mend)C.hurt--;C.combo=first?C.combo+1:0;const bonus=C.combo>=3?BONUS:0;m=HB.worth(C,m);C.res={m,bonus,mark,mend,lv:mark==='b'||C.guest?null:LV.win(S.lv)};C.step='done';C.log.push({mark,q:mark==='b'&&q?q:null});C.depth+=m+bonus;C.top=Math.max(C.top,C.depth);T.n++;
+function guess(){const C=S.cur;if(busy||!C||C.step!=='ask'||C.est===null)return;const e=BANK.est[C.est],d=Math.abs(C.val-e.a)/e.a;C.off=d;const t=d<=.05?3:d<=.15?2:d<=.3?1:0;if(!t)HP.hurt(C);finish(M[t],t?'n'+t:'b')}
+async function finish(m,mark){const C=S.cur,T=C.guest?structuredClone(S):S,q=C.q,first=mark==='g'||mark[0]==='n';C.hit=mark==='b'?hit(C):null;const mend=first&&C.hurt>0;if(mend)C.hurt--;C.combo=first?C.combo+1:0;const bonus=C.combo>=3?BONUS:0;m=HB.worth(C,m);C.res={m,bonus,mark,mend,lv:mark==='b'||C.guest?null:HP.win(C,LV.win(S.lv))};C.step='done';C.log.push({mark,q:mark==='b'&&q?q:null});C.depth+=m+bonus;C.top=Math.max(C.top,C.depth);T.n++;
  if(q){const s=T.stats[q.topic]=T.stats[q.topic]||[0,0];s[0]++;if(mark==='g')s[1]++;C.used.push(q.id);T.seen=T.seen.filter(x=>x!==q.id).concat(q.id).slice(-150);
   const same=x=>x.id===q.id&&x.svg===q.svg;if(mark==='g')T.miss=T.miss.filter(x=>!same(x));else if(!T.miss.some(same))T.miss=T.miss.concat(q).slice(-20)}
  HB.note(C,q,mark,{reach:reach(C.depth),best:S.best,was:C.depth-m-bonus,now:C.depth});
  save();if(m){busy=true;Snd.build();render();await Scene.go(C.depth,hud,{hurt:C.hurt});busy=false;if(S.cur!==C)return;Snd.good();if(C.res.lv?.up||C.res.find||C.res.goal)setTimeout(Snd.good,300)}else{busy=true;render();await crash(C);busy=false;if(S.cur!==C)return;calmDown(C)}render();$('#next')?.focus({preventScroll:true})}
 // Finds the player can get with this score.
 const reach=d=>d>0?FINDS.map((_,i)=>i).filter(i=>FINDS[i].l<=Scene.zone(d)):[];
-function next(){const C=S.cur;if(busy||!C||C.step!=='done')return;if(C.i+1<C.plan.length){C.i++;slot();Scene.mood('idle');save();return render()}
- const e={depth:C.depth,log:C.log,kind:C.kind,topic:C.topic,lost:C.lost,falls:C.falls,hurt:C.hurt,top:C.top,wreck:C.wreck};
+function next(){const C=S.cur;if(busy||!C||C.step!=='done')return;if(!C.dead&&C.i+1<C.plan.length){C.i++;slot();Scene.mood('idle');save();return render()}
+ const e={dead:C.dead,depth:C.depth,log:C.log,kind:C.kind,topic:C.topic,lost:C.lost,falls:C.falls,hurt:C.hurt,top:C.top,wreck:C.wreck};
  if(C.kind==='daily'||C.kind==='free'){e.best=C.depth>S.best;if(e.best)S.best=C.depth}
  if(C.kind==='daily'){if(!(C.day in S.daily)){S.daily[C.day]=C.depth;const ks=Object.keys(S.daily).sort();while(ks.length>40)delete S.daily[ks.shift()]}}
  const pool=C.guest?[]:reach(C.depth).filter(i=>!S.finds.includes(i));if(pool.length){e.find=HB.pick(pool);S.finds.push(e.find)}
- HB.finish(C,e,C.depth);S.cur=null;S.end=e;view='end';Scene.mood('good');save();render()}
+ HB.finish(C,e,C.depth);S.cur=null;S.end=e;view='end';Scene.mood(e.dead?'idle':'good');save();render()}
 
 // ---------- landmarks to collect ----------
 const st='stroke="#23323a" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"';
@@ -102,7 +103,7 @@ const findCard=(i,gold,head)=>{const f=FINDS[i];return`<div class="card find${go
 const V={
 home(){const C=S.cur,fix=HB.toFix(),done=S.daily[day()],b=S.best;
  return`${HB.today('main','Answer civil engineering questions to build a bridge across the strait.')}
- ${LV.card(S.lv.main)}
+ ${LV.card(S.lv.main,HP.line())}
  ${C?`<button class="big" data-a="resume">Continue your bridge<small>Question ${C.i+1} of ${C.plan.length}, ${C.depth} m built</small></button>`:''}
  <button class="big ${C?'alt':''}" data-a="daily">Today’s bridge<small>${done!==undefined?`You built ${done} m. Play again for practice`:'7 questions, new every day'}</small></button>
  ${HB.back()}
@@ -110,16 +111,16 @@ home(){const C=S.cur,fix=HB.toFix(),done=S.daily[day()],b=S.best;
  ${fix.length?`<button class="big alt" data-a="fix">Repair job<small>${fix.length} question${fix.length>1?'s':''} to get right this time</small></button>`:''}
  <div class="row"><button class="flat" data-a="topics">Topics and progress</button><button class="flat" data-a="finds">Landmarks ${S.finds.length}/${FINDS.length}</button></div>
  <button class="flat wide" data-a="duel">Challenge a friend or parent</button>
- <details><summary>How to play</summary>${LV.how}${HB.how}<p>Harder questions build further: easy 10 m, medium 20 m, hard 35 m.</p><p>If you miss, you get a hint and a second try for half the length.</p><p>Estimate rounds have one try: within 5% builds 35 m, within 15% builds 20 m, within 30% builds 10 m.</p><p>Typed answers count if they are within 1%, except staff levels, which need two decimals.</p><p>Every wrong answer takes away ${LOSS} m and opens a crack in the bridge. The third crack brings down ${FALL} m more. A right answer on the first try mends one crack.</p><p>Three right in a row adds 5 m to every span until you miss.</p></details>
+ <details><summary>How to play</summary>${LV.how}${HP.how}${HB.how}<p>Harder questions build further: easy 10 m, medium 20 m, hard 35 m.</p><p>If you miss, you get a hint and a second try for half the length.</p><p>Estimate rounds have one try: within 5% builds 35 m, within 15% builds 20 m, within 30% builds 10 m.</p><p>Typed answers count if they are within 1%, except staff levels, which need two decimals.</p><p>Every wrong answer takes away ${LOSS} m and opens a crack in the bridge. The third crack, or running out of hearts, brings down ${FALL} m more. A right answer on the first try mends one crack.</p><p>Three right in a row adds 5 m to every span until you miss.</p></details>
  <p id="saved">${STORE.note()}</p>
  <p class="fine">For learning and practice. Real design follows the codes in force where you work.</p>`},
 run(){const C=S.cur,n=C.plan.length,dots=`<div class="dots" role="img" aria-label="Question ${C.i+1} of ${n}">${C.plan.map((_,i)=>`<i class="${C.log[i]?(C.log[i].mark[0]==='n'?'g':C.log[i].mark):i===C.i?'now':''}"></i>`).join('')}</div>`;
  const note=C.step!=='ask'||C.tries?'':[C.hurt===CRACKS-1&&'Two cracks are open. One more wrong answer will bring part of the bridge down.',C.combo>=2&&`${C.combo} in a row. The next right answer builds ${BONUS} m extra.`].filter(Boolean).join(' ');
- return dots+(note?`<p class="fine">${note}</p>`:'')+(C.est!==null?estCard(C):qCard(C))},
+ return HP.strip(C)+dots+(note?`<p class="fine">${note}</p>`:'')+(C.est!==null?estCard(C):qCard(C))},
 end(){const e=S.end,z=Scene.ZONES[Scene.zone(e.depth)],bad=e.log.filter(x=>x.q),ok=e.log.filter(x=>x.mark==='g'||x.mark[0]==='n').length;
- return`<h2>${e.depth?z.name:'Still on the shore'}</h2><p class="num depth">${e.depth} m</p><p>${ok} of ${e.log.length} right first time.${e.lost?` Wrong answers cost you ${e.lost} m${e.falls?`, and part of the bridge collapsed${e.falls>1?` ${e.falls} times`:''}`:''}.`:''}${e.best?' That is your new best.':''}</p>
+ return`${HP.over(e)}<h2>${e.depth?z.name:'Still on the shore'}</h2><p class="num depth">${e.depth} m</p><p>${ok} of ${e.log.length} right first time.${e.lost?` Wrong answers cost you ${e.lost} m${e.falls?`, and part of the bridge collapsed${e.falls>1?` ${e.falls} times`:''}`:''}.`:''}${e.best?' That is your new best.':''}</p>
  ${e.find===undefined?'':findCard(e.find,false,'New landmark')}
- ${LV.card(S.lv.main)}
+ ${LV.card(S.lv.main,HP.line())}
  ${HB.end(e,e.depth,S.best)}
  <button class="big" data-a="again">${e.kind==='duel'?'New question set':e.kind==='topic'?'Practise this topic again':'Build another bridge'}</button>
  <div class="row"><button class="flat" data-a="copy">Copy my result</button><button class="flat" data-a="home">Home</button></div>
@@ -128,8 +129,8 @@ topics(){return`<div class="top"><h2>Topics</h2><button class="flat" data-a="hom
 duel:()=>HB.challenge(),
 finds(){return`<div class="top"><h2>Landmarks</h2><button class="flat" data-a="home">Back</button></div><p>Every bridge you build earns a famous structure. Longer bridges unlock more of them. ${HB.goldLine()}</p><div class="finds">${FINDS.map((f,i)=>S.finds.includes(i)?`<div class="card${HB.gold(i)}">${ic(f.s)}<b>${f.n}</b><p>${f.f}</p></div>`:`<div class="card lock">${ic(f.s)}<b>${Scene.ZONES[f.l].name}</b><p>${f.l?`Build ${Scene.ZONES[f.l].at} m to earn it.`:'Build any bridge to earn it.'}</p></div>`).join('')}</div>`}};
 const pad=()=>`<div class="keys">${['7','8','9','⌫','4','5','6','/','1','2','3','.','0','00'].map(k=>`<button data-a="key" data-v="${k}" ${k==='⌫'?'aria-label="Delete"':k==='/'?'aria-label="Divided by"':''}>${k}</button>`).join('')}<button class="go" data-a="send">Build</button></div>`;
-function result(C,why,extra=''){const r=C.res,t=r.mark==='b'?`<p class="res no">${C.q?'Not this time':'Too far off'}</p><p class="dmg">${hitText(C)}</p>`:`<p class="res ok">${{g:'Right',h:'Right on the second try',n1:'In the right range',n2:'Good estimate',n3:'Excellent estimate'}[r.mark]}. +${r.m+r.bonus} m</p>`;
- return`${t}${LV.after(r.lv)}${r.mend?`<p class="fine">You mended a crack. ${C.hurt?'One is still open.':'The bridge is sound again.'}</p>`:''}${r.bonus?`<p class="fine">Includes ${r.bonus} m for ${C.combo} in a row.</p>`:''}${extra}<p>${unbreak(why)}</p></div>${HB.after(C,findCard,busy)}<button class="${HB.next(C)}" id="next" data-a="next" ${busy?'disabled':''}>${C.i+1<C.plan.length?'Next':'See your bridge'}</button>`}
+function result(C,why,extra=''){const r=C.res,t=r.mark==='b'?`<p class="res no">${C.late?'Time’s up!':C.q?'Not this time':'Too far off'}</p><p class="dmg">${hitText(C)}</p>`:`<p class="res ok">${{g:'Right',h:'Right on the second try',n1:'In the right range',n2:'Good estimate',n3:'Excellent estimate'}[r.mark]}. +${r.m+r.bonus} m</p>`;
+ return`${t}${LV.after(r.lv)}${HP.after(C)}${r.mend?`<p class="fine">You mended a crack. ${C.hurt?'One is still open.':'The bridge is sound again.'}</p>`:''}${r.bonus?`<p class="fine">Includes ${r.bonus} m for ${C.combo} in a row.</p>`:''}${extra}<p>${unbreak(why)}</p></div>${HB.after(C,findCard,busy)}<button class="${HB.next(C)}" id="next" data-a="next" ${busy?'disabled':''}>${!C.dead&&C.i+1<C.plan.length?'Next':'See your bridge'}</button>`}
 function qCard(C){const q=C.q,done=C.step==='done';let h=`<div class="card">${LV.tag(C,TOP[q.topic],q.tier,HB.worth(C,M[q.tier])+' m')}<p class="q">${unbreak(q.q)}</p>${q.svg}`;
  if(q.opts)h+=`<div class="opts">${q.opts.map((o,i)=>`<button class="opt ${C.out.includes(o)?'no':done&&o===q.ok?'yes':''}" data-a="opt" data-v="${i}" ${done||C.out.includes(o)?'disabled':''}>${o}</button>`).join('')}</div>`;
  if(done)return h+result(C,q.why,q.opts?'':`<p><b>Answer: ${ansText(q)}</b></p>`);
@@ -138,7 +139,7 @@ function qCard(C){const q=C.q,done=C.step==='done';let h=`<div class="card">${LV
  if(!q.opts)h+=`<div class="ans"><output id="out">${esc(typed)}</output>${q.unit?`<span>${q.unit}</span>`:''}</div>${pad()}`;
  return h+'</div>'}
 function estCard(C){const e=BANK.est[C.est],done=C.step==='done',at=v=>Math.max(0,Math.min(100,(v-e.lo)/(e.hi-e.lo)*100));let h=`<div class="card"><p class="tag"><span>Estimate</span><b class="t0">Up to 35 m</b></p><p class="q">${e.q}</p>${e.svg}<p class="val"><output id="val">${num(C.val)}</output> ${e.unit}</p>`;
- if(done)return h+`<div class="scale"><i class="ok" style="left:${at(e.a*.95)}%;width:${at(e.a*1.05)-at(e.a*.95)}%"></i><b style="left:${at(C.val)}%"></b></div><div class="ends"><span>${num(e.lo)}</span><span>${num(e.hi)}</span></div>`+result(C,e.why,`<p>You were ${C.off<.005?'spot on':`${C.off<.1?(C.off*100).toFixed(1):Math.round(C.off*100)}% off`}.</p>`);
+ if(done)return h+`<div class="scale"><i class="ok" style="left:${at(e.a*.95)}%;width:${at(e.a*1.05)-at(e.a*.95)}%"></i><b style="left:${at(C.val)}%"></b></div><div class="ends"><span>${num(e.lo)}</span><span>${num(e.hi)}</span></div>`+result(C,e.why,C.late?'':`<p>You were ${C.off<.005?'spot on':`${C.off<.1?(C.off*100).toFixed(1):Math.round(C.off*100)}% off`}.</p>`);
  return h+`<input type="range" id="est" min="${e.lo}" max="${e.hi}" step="${e.step}" value="${C.val}" aria-label="Your estimate in ${e.unit}"><div class="ends"><span>${num(e.lo)}</span><div><button data-a="nudge" data-v="-1" aria-label="A little less">−</button><button data-a="nudge" data-v="1" aria-label="A little more">+</button></div><span>${num(e.hi)}</span></div><button class="big" data-a="guess">Lock in my estimate</button><p class="note">One try. The closer you are, the longer the span, up to 35 m.</p></div>`}
 
 let shown='';

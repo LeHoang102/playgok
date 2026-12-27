@@ -16,6 +16,7 @@ const day=(o=0)=>{const d=new Date;d.setDate(d.getDate()+o);return`${d.getFullYe
 // ---------- saved progress ----------
 const fresh=()=>({v:1,n:0,lv:{main:0,p4:0},group:'',sub:'math',stats:{},best:{},last:'',streak:0,daily:{},finds:[],miss:[],seen:[],cur:null,mute:false});
 const LV=GokLevel,STORE=GokProgress(KEY,'gok'),HB=GokHabit({id:'gok',get:()=>S,child:true,same:(a,b)=>a.id===b.id&&a.q===b.q,who:q=>q.sub[0]==='j'?'p4':'main',owner:S=>S.group==='p4'?'p4':'main',score:n=>n+' m'});
+const HP=GokHealth({get:()=>S,who:C=>GROUP[C.group||'p56'].lv,asking:()=>view==='dig'&&!busy,save:()=>save(),late(){msg='';HP.hurt(S.cur);finish(0,'b')}});
 let S=fresh(),view='home',typed='',msg='',busy=false;
 // A game saved when players still chose the difficulty has no mix yet.
 const old=()=>{const C=S.cur;if(C&&!C.mix){C.mix=LV.mix(passes(C.group||'p56'),kit(Math.random));if(C.step==='pick')slot()}};
@@ -47,7 +48,7 @@ function start(kind,topic,code,guest){const D=kind==='duel'&&HB.read(code);if(D)
   const top=LV.stage(p),nm=s=>{const c=BANK[s].names.map((_,i)=>i).filter(i=>(BANK[s].names[i].lvl||1)<=top);return{name:[s,k.pick(c)]}};
   let n1=nm(sub==='sci'?ss:ms),n2;do n2=nm(sub==='math'?ms:ss);while(n2.name+''===n1.name+'');plan=[pk[0],pk[1],n1,pk[2],pk[3],n2,pk[4]]}
  S.cur={kind,...(D&&{code:D.code,guest:!!guest,first:guest&&guest.first}),group:g,sub:kind==='fix'||kind==='back'?'fix':sub,topic,seed,plan,mix:LV.mix(p,k,topic&&stock(topic)),i:0,depth:0,combo:0,log:[],used:[]};if(kind==='daily')S.cur.day=day();slot();view='dig';Scene.jump(0);Scene.mood('idle');save();render()}
-function slot(){const C=S.cur,p=C.plan[C.i],k=kit(seeded(C.seed+'#'+C.i));typed='';msg='';C.tries=0;C.out=[];C.res=null;C.boss=C.solo=false;C.loss=0;C.q=null;C.nm=null;
+function slot(){const C=S.cur,p=C.plan[C.i],k=kit(seeded(C.seed+'#'+C.i));typed='';msg='';C.tries=0;C.out=[];C.res=null;HP.ask(C);C.boss=C.solo=false;C.loss=0;C.q=null;C.nm=null;
  if(p.q){C.q=p.q;C.step='ask'}
  else if(p.name){const[s,i]=p.name,d=BANK[s].names[i];C.nm={s,i,p:d.make?d.make(k):null};C.step='ask'}
  else{const[s,t]=p.split('.');C.q=LV.deal(C,nth(C),x=>make(s,t,x,k,C.used,!HB.fixed(C)));C.step='ask'}}
@@ -63,27 +64,27 @@ function answer(v){if(busy)return;const C=S.cur;if(!C||C.step!=='ask')return;if(
  else{const x=parse(v);if(x===null){msg=v?'I can’t read that number. Try again.':'Type your answer first.';return render()}
   right=Math.abs(x-q.a)<1e-6;if(right&&q.simplest){const f=v.split('/').map(Number);if(f.length<2||gcd(f[0],f[1])>1){msg='That is the right value! Now write it as a fraction in its simplest form.';return render()}}}
  msg='';C.tries++;if(right)return finish(C.tries===1?M[q.tier]:Math.round(M[q.tier]/2),C.tries===1?'g':'h');
- C.out.push(v);typed='';if(C.tries<LV.tries(C)){slip(C);Snd.bad();Scene.mood('dizzy');setTimeout(()=>{if(S.cur===C&&C.step==='ask')Scene.mood('idle')},1100);save();return render()}
+ C.out.push(v);typed='';if(!HP.hurt(C)&&C.tries<LV.tries(C)){slip(C);Snd.bad();Scene.mood('dizzy');setTimeout(()=>{if(S.cur===C&&C.step==='ask')Scene.mood('idle')},1100);save();return render()}
  finish(0,'b')}
 function nameIt(v){const C=S.cur,{s,i,p}=C.nm,d=BANK[s].names[i],t=v.trim();if(!t){msg='Type your answer first.';return render()}let tier=0,say='';
  if(isMath(s)){const x=parse(t),c=t.replace(/[\s,]/g,'');if(x===null){msg='I can’t read that number. Try again.';return render()}tier=d.rate(x,c,p);if(!tier)say=d.no(x,p,esc(c))}
  else{const m=d.match?null:GOK_SCI.match(d,t);tier=m?m.tier:0;say=m?m.msg:`“${esc(t)}” is not on Gok’s list. It may still be right, so ask a teacher. Try another one.`}
  C.tries++;if(tier){C.said=t;return finish(M[tier],['','n1','n2','n3'][tier])}
- typed='';C.said='';msg=say;if(C.tries>=3)return finish(0,'b');Snd.bad();Scene.mood('dizzy');setTimeout(()=>{if(S.cur===C&&C.step==='ask')Scene.mood('idle')},1100);save();render()}
-async function finish(m,mark){const C=S.cur,T=C.guest?structuredClone(S):S,q=C.q,first=mark==='g'||mark[0]==='n';C.combo=first?C.combo+1:0;const bonus=C.combo>=3?BONUS:0;m=HB.worth(C,m);C.res={m,bonus,mark,lv:mark==='b'||C.guest?null:LV.win(S.lv,GROUP[C.group||'p56'].lv)};C.step='done';C.log.push({mark,t:q?q.sub+'.'+q.topic:'name',q:mark==='b'&&q?q:null});if(mark==='b')slip(C);C.depth+=m+bonus;T.n++;
+ typed='';C.said='';msg=say;if(C.tries>=3){HP.hurt(C);return finish(0,'b')}Snd.bad();Scene.mood('dizzy');setTimeout(()=>{if(S.cur===C&&C.step==='ask')Scene.mood('idle')},1100);save();render()}
+async function finish(m,mark){const C=S.cur,T=C.guest?structuredClone(S):S,q=C.q,first=mark==='g'||mark[0]==='n';C.combo=first?C.combo+1:0;const bonus=C.combo>=3?BONUS:0;m=HB.worth(C,m);C.res={m,bonus,mark,lv:mark==='b'||C.guest?null:HP.win(C,LV.win(S.lv,GROUP[C.group||'p56'].lv))};C.step='done';C.log.push({mark,t:q?q.sub+'.'+q.topic:'name',q:mark==='b'&&q?q:null});if(mark==='b')slip(C);C.depth+=m+bonus;T.n++;
  if(q){const k=q.sub+'.'+q.topic,s=T.stats[k]=T.stats[k]||[0,0];s[0]++;if(mark==='g')s[1]++;C.used.push(q.id);T.seen=T.seen.filter(x=>x!==q.id).concat(q.id).slice(-150);
   const same=x=>x.id===q.id&&x.q===q.q;if(mark==='g')T.miss=T.miss.filter(x=>!same(x));else if(!T.miss.some(same))T.miss=T.miss.filter(x=>!inGroup(x,C.group||'p56')).concat(T.miss.filter(x=>inGroup(x,C.group||'p56')).concat(q).slice(-20))}
  HB.note(C,q,mark,{w:C.group==='p4'?'p4':'main',reach:reach(C.depth),best:S.best[key(C.sub,C.group||'p56')]||0,was:C.depth-m-bonus,now:C.depth});
  save();if(m){busy=true;Snd.dig();render();await Scene.go(C.depth,hud);busy=false;if(S.cur!==C)return;Snd.good();if(C.res.lv?.up||C.res.find||C.res.goal)setTimeout(Snd.good,300)}else{Snd.bad();Scene.mood('dizzy')}render();$('#next')?.focus({preventScroll:true})}
 // Finds the player can get with this score.
 const reach=d=>d>0?FINDS.map((_,i)=>i).filter(i=>FINDS[i].l<=Scene.layer(d)):[];
-function next(){const C=S.cur;if(busy||!C)return;if(C.i+1<C.plan.length){C.i++;slot();Scene.mood('idle');save();return render()}
+function next(){const C=S.cur;if(busy||!C)return;if(!C.dead&&C.i+1<C.plan.length){C.i++;slot();Scene.mood('idle');save();return render()}
  // dig over
- const g=C.group||'p56',bk=key(C.sub,g),e={depth:C.depth,lost:C.lost,log:C.log,kind:C.kind,sub:C.sub,topic:C.topic,group:g};
+ const g=C.group||'p56',bk=key(C.sub,g),e={dead:C.dead,depth:C.depth,lost:C.lost,log:C.log,kind:C.kind,sub:C.sub,topic:C.topic,group:g};
  if(C.kind==='daily'||C.kind==='free'){e.best=C.depth>(S.best[bk]||0)&&C.depth>0;if(e.best)S.best[bk]=C.depth}
  if(C.kind==='daily'){const k=C.day+'|'+bk;if(!(k in S.daily)){S.daily[k]=C.depth;const ks=Object.keys(S.daily).sort();while(ks.length>40)delete S.daily[ks.shift()]}}
  const pool=C.guest?[]:reach(C.depth).filter(i=>!S.finds.includes(i));if(pool.length){e.find=HB.pick(pool);S.finds.push(e.find)}
- HB.finish(C,e,C.depth,C.group==='p4'?'p4':'main');S.cur=null;S.end=e;view='end';Scene.mood('happy');save();render()}
+ HB.finish(C,e,C.depth,C.group==='p4'?'p4':'main');S.cur=null;S.end=e;view='end';Scene.mood(e.dead?'idle':'happy');save();render()}
 
 // ---------- finds ----------
 const FINDS=[
@@ -121,7 +122,7 @@ home(){const w=lvl(),C=S.cur,fix=HB.toFix(w),b=S.best[key(S.sub)],dk=day()+'|'+k
  return`<div class="subs two" role="group" aria-label="Player group">${Object.entries(GROUP).map(([k,g])=>`<button data-a="group" data-v="${k}" aria-pressed="${S.group===k}">${g.n}</button>`).join('')}</div>
  ${HB.today(w,S.group==='p4'?'Answer Math and Science questions to help Gok dig to the core.':'Answer PSLE questions to help Gok dig to the core.')}
  <div class="subs" role="group" aria-label="Subject">${Object.entries(SUB).map(([k,v])=>`<button data-a="sub" data-v="${k}" aria-pressed="${S.sub===k}">${v}</button>`).join('')}</div>
- ${LV.card(passes(view==='end'?S.end.group||'p56':S.group))}
+ ${LV.card(passes(view==='end'?S.end.group||'p56':S.group),HP.line(GROUP[(view==='end'?S.end.group:S.group)||'p56'].lv))}
  ${C?`<button class="big ${HB.rest(w)?'alt':''}" data-a="resume">Continue your ${C.group&&C.group!==S.group||!C.group&&S.group==='p4'?GROUP[C.group||'p56'].n+' ':''}dig<small>Question ${C.i+1} of ${C.plan.length}, ${C.depth} m down</small></button>`:''}
  <button class="big ${C||HB.rest(w)?'alt':''}" data-a="daily">Today’s ${SUB[S.sub]} dig<small>${done!==undefined?`You reached ${done} m. Play again for practice`:'7 questions, new every day'}</small></button>
  ${HB.back(w)}
@@ -129,16 +130,16 @@ home(){const w=lvl(),C=S.cur,fix=HB.toFix(w),b=S.best[key(S.sub)],dk=day()+'|'+k
  ${fix.length?`<button class="big alt" data-a="fix">Fix-it dig<small>${fix.length} question${fix.length>1?'s':''} to get right this time</small></button>`:''}
  <div class="row"><button class="flat" data-a="topics">Topics and progress</button><button class="flat" data-a="finds">My finds ${S.finds.length}/${FINDS.length}</button></div>
  <button class="flat wide" data-a="duel">Challenge a friend or parent</button>
- <details><summary>How to play</summary>${LV.how}${HB.how}<p>P5/P6 covers PSLE topics. P4 and below starts with P1 and P2 Math and climbs to P4. Science covers P3 and P4 topics, because Science starts in P3.</p><p>Harder questions dig deeper: easy 10 m, medium 20 m, hard 35 m. Every wrong answer takes away 5 m.</p><p>If you miss, you get a hint and a second try for half the depth.</p><p>In a “Name one” round there are many right answers. Rarer answers dig deeper. We chose the ratings, they do not come from other players. You only lose points there if all three tries miss.</p><p>Three right in a row adds 5 m to every dig until you miss.</p></details>
+ <details><summary>How to play</summary>${LV.how}${HP.how}${HB.how}<p>P5/P6 covers PSLE topics. P4 and below starts with P1 and P2 Math and climbs to P4. Science covers P3 and P4 topics, because Science starts in P3.</p><p>Harder questions dig deeper: easy 10 m, medium 20 m, hard 35 m. Every wrong answer takes away 5 m.</p><p>If you miss, you get a hint and a second try for half the depth.</p><p>In a “Name one” round there are many right answers. Rarer answers dig deeper. We chose the ratings, they do not come from other players. You only lose points there if all three tries miss.</p><p>Three right in a row adds 5 m to every dig until you miss.</p></details>
  <p id="saved">${STORE.note()}</p>
  <p class="soon">English and Chinese tunnels are not open yet.</p>`},
 dig(){const C=S.cur,n=C.plan.length;const dots=`<div class="dots" role="img" aria-label="Question ${C.i+1} of ${n}">${C.plan.map((_,i)=>`<i class="${C.log[i]?(C.log[i].mark[0]==='n'?'g':C.log[i].mark):i===C.i?'now':''}"></i>`).join('')}</div>`;
  const streak=C.step==='ask'&&!C.tries&&C.combo>=2?`<p class="fine">${C.combo} in a row! The next right answer digs ${BONUS} m extra.</p>`:'';
- return dots+streak+(C.nm?nameCard(C):qCard(C))},
+ return HP.strip(C)+dots+streak+(C.nm?nameCard(C):qCard(C))},
 end(){const e=S.end,L=Scene.LAYERS[Scene.layer(e.depth)],bad=e.log.filter(x=>x.q),ok=e.log.filter(x=>x.mark==='g'||x.mark[0]==='n').length;
- return`<h2>${e.depth?L.name:'Still at the surface'}</h2><p class="num depth">${e.depth} m</p><p>${ok} of ${e.log.length} right first time.${e.lost?` Wrong answers cost you ${e.lost} m.`:''}${e.best?' That is your new best!':e.depth>=200?' You reached the core!':''}</p>
+ return`${HP.over(e)}<h2>${e.depth?L.name:'Still at the surface'}</h2><p class="num depth">${e.depth} m</p><p>${ok} of ${e.log.length} right first time.${e.lost?` Wrong answers cost you ${e.lost} m.`:''}${e.best?' That is your new best!':e.depth>=200?' You reached the core!':''}</p>
  ${e.find===undefined?'':findCard(e.find,false,'You found')}
- ${LV.card(passes(view==='end'?S.end.group||'p56':S.group))}
+ ${LV.card(passes(view==='end'?S.end.group||'p56':S.group),HP.line(GROUP[(view==='end'?S.end.group:S.group)||'p56'].lv))}
  ${HB.end(e,e.depth,S.best[key(e.sub,e.group||'p56')]||0,e.group==='p4'?'p4':'main')}
  ${HB.stop(e.group==='p4'?'p4':'main')}
  <button class="big ${HB.rest(e.group==='p4'?'p4':'main')?'alt':''}" data-a="again">${e.kind==='duel'?'New question set':e.kind==='topic'?'Dig this topic again':'Dig again'}</button>
@@ -148,8 +149,8 @@ topics(){return`<div class="top"><h2>${GROUP[S.group].n} topics</h2><button clas
 duel:()=>HB.challenge(),
 finds(){return`<div class="top"><h2>My finds</h2><button class="flat" data-a="home">Back</button></div><p>Every dig brings up something new. Rare ones are deeper down. ${HB.goldLine()}</p><div class="finds">${FINDS.map((f,i)=>S.finds.includes(i)?`<div class="card${HB.gold(i)}">${ic(f.s)}<b>${f.n}</b><p>${f.f}</p></div>`:`<div class="card lock">${ic(f.s)}<b>${Scene.LAYERS[f.l].name}</b><p>Reach ${Scene.LAYERS[f.l].at||1} m to find it.</p></div>`).join('')}</div>`}};
 const pad=frac=>`<div class="keys">${['7','8','9','⌫','4','5','6','/','1','2','3','.','0','00'].map(k=>`<button data-a="key" data-v="${k}" ${k==='⌫'?'aria-label="Delete"':''}>${k}</button>`).join('')}<button class="go" data-a="send">Dig!</button></div>`;
-function result(C,why,extra=''){const r=C.res,t=r.mark==='b'?`<p class="res no">Too hard to dig through</p>${minus(C)}`:`<p class="res ok">${r.mark==='h'?'Got it on the second try':{n1:'Good one',n2:'Clever answer',n3:'Rare answer!'}[r.mark]||'Right!'} +${r.m+r.bonus} m</p>`;
- return`${t}${LV.after(r.lv)}${r.bonus?`<p class="fine">Includes ${r.bonus} m for ${C.combo} in a row.</p>`:''}${extra}<p>${why}</p></div>${HB.after(C,findCard,busy)}<button class="${HB.next(C)}" id="next" data-a="next" ${busy?'disabled':''}>${C.i+1<C.plan.length?'Next':'See how deep you got'}</button>`}
+function result(C,why,extra=''){const r=C.res,t=r.mark==='b'?`<p class="res no">${C.late?'Time’s up!':'Too hard to dig through'}</p>${minus(C)}`:`<p class="res ok">${r.mark==='h'?'Got it on the second try':{n1:'Good one',n2:'Clever answer',n3:'Rare answer!'}[r.mark]||'Right!'} +${r.m+r.bonus} m</p>`;
+ return`${t}${LV.after(r.lv)}${HP.after(C)}${r.bonus?`<p class="fine">Includes ${r.bonus} m for ${C.combo} in a row.</p>`:''}${extra}<p>${why}</p></div>${HB.after(C,findCard,busy)}<button class="${HB.next(C)}" id="next" data-a="next" ${busy?'disabled':''}>${!C.dead&&C.i+1<C.plan.length?'Next':'See how deep you got'}</button>`}
 function qCard(C){const q=C.q,done=C.step==='done';let h=`<div class="card">${LV.tag(C,topicName(q.sub+'.'+q.topic),q.tier,HB.worth(C,M[q.tier])+' m')}<p class="q">${q.q.replace(/(\d|<\/span>) (cm|m|km|kg|g|ℓ|ml|min|h)(?![a-z])/g,'$1\u00a0$2')}</p>${q.pic}`;
  if(q.opts)h+=`<div class="opts">${q.opts.map((o,i)=>`<button class="opt ${C.out.includes(o)?'no':done&&o===q.ok?'yes':''}" data-a="opt" data-v="${i}" ${done||C.out.includes(o)?'disabled':''}>${o}</button>`).join('')}</div>`;
  if(done)return h+result(C,q.why,q.opts?'':`<p><b>Answer: ${ansText(q)}</b></p>`);
