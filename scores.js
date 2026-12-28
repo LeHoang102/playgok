@@ -93,7 +93,7 @@ if(page){edit(()=>{});addEventListener('hashchange',()=>choose(location.hash.sli
 // ---------- Settings, on the home page ----------
 let box=null;
 function settings(){const D=load(),mine=lately(D);box.innerHTML=`<div class="sctitle"><h2 id="scset-t">Settings</h2><button data-sc="close" aria-label="Close"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg></button></div>
- ${API?`<h3>Nickname</h3>${player(D)}`:''}<h3>My best scores</h3>${mine.length?`<div class="scall">${mine.map(id=>`<a href="${ROOT}scores/#${id}"><span>${B[id].n}</span><b>${B[id].u(D.g[id].b[0])}</b></a>`).join('')}</div>`:'<p>Finish a round in any game, and your best score shows up here.</p>'}<a class="scplay" href="${ROOT}scores/">All my scores${API?' and scoreboards':''}</a>`}
+ <h3>Nickname</h3>${API?player(D):'<p>You can choose a nickname when the scoreboard for all players opens. It is coming soon.</p>'}<h3>My best scores</h3>${mine.length?`<div class="scall">${mine.map(id=>`<a href="${ROOT}scores/#${id}"><span>${B[id].n}</span><b>${B[id].u(D.g[id].b[0])}</b></a>`).join('')}</div>`:'<p>Finish a round in any game, and your best score shows up here.</p>'}<a class="scplay" href="${ROOT}scores/">All my scores${API?' and scoreboards':''}</a>`}
 const open=()=>{if(!box){box=document.createElement('dialog');box.id='scset';box.className='sccard';box.setAttribute('aria-labelledby','scset-t');document.body.append(box);box.addEventListener('click',e=>{if(e.target===box)box.close()});box.addEventListener('close',()=>{ask='';box.innerHTML=''})}ask='';settings();box.showModal()};
 const view=()=>box?.open?settings():show();
 
