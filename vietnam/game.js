@@ -88,7 +88,7 @@ home(){const C=S.cur,fix=HB.toFix(),done=S.daily[day()];
  ${fix.length?`<button class="big alt" data-a="fix">Second chances<small>${fix.length} question${fix.length>1?'s':''} to get right this time</small></button>`:''}
  <div class="row"><button class="flat" data-a="eras">Timeline and practice</button><button class="flat" data-a="finds">Treasures ${S.finds.length}/${FINDS.length}</button></div>
  <button class="flat wide" data-a="duel">Challenge a friend or parent</button>
- <details><summary>How to play</summary>${LV.how}${HP.how}${HB.how}<p>Each stop is one era. Easy questions light 1 lantern, medium 2 and hard 3.</p><p>A wrong answer puts out 1 lantern. If you miss, you get a hint and a second try for 1 lantern.</p><p>The last round asks you to put four events in order.</p><p>Every finished voyage can bring up a treasure. The best ones need more lanterns.</p></details>
+ ${GokScores.link()}<details><summary>How to play</summary>${LV.how}${HP.how}${HB.how}<p>Each stop is one era. Easy questions light 1 lantern, medium 2 and hard 3.</p><p>A wrong answer puts out 1 lantern. If you miss, you get a hint and a second try for 1 lantern.</p><p>The last round asks you to put four events in order.</p><p>Every finished voyage can bring up a treasure. The best ones need more lanterns.</p></details>
  <p id="saved">${STORE.note()}</p>`},
 sail(){const C=S.cur,n=C.plan.length,r=C.plan[C.i],e=ERAS[eraNow()],dots=`<div class="dots" role="img" aria-label="Stop ${C.i+1} of ${n}">${C.plan.map((_,i)=>`<i class="${C.log[i]?C.log[i].mark:i===C.i?'now':''}"></i>`).join('')}</div>`;
  return HP.strip(C)+dots+`<div class="era"><h2>${r.order?'Final round':e.n}</h2>${r.order?'':`<p><b>${e.d}</b></p>`}</div>`+(r.order?orderCard(C):qCard(C))},
