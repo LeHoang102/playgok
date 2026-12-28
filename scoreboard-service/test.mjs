@@ -1,4 +1,4 @@
-// Run the service with "npx wrangler dev --port 8788 --var ADMIN_KEY:test-password-1", then: node test.mjs
+// In the main folder run "npx wrangler dev --port 8788 --var ADMIN_KEY:test-password-1", then: node scoreboard-service/test.mjs
 import{check}from'./src/names.js';import assert from'node:assert/strict';
 const U=process.env.URL||'http://localhost:8788',O={Origin:'https://playgok.com','Content-Type':'application/json'};
 const post=async(p,b,h=O)=>{const r=await fetch(U+'/'+p,{method:'POST',headers:h,body:JSON.stringify(b)});return{s:r.status,...await r.json()}},get=async b=>(await fetch(U+'/top?board='+b,{headers:O})).json(),rest=()=>new Promise(r=>setTimeout(r,4100));

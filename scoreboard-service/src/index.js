@@ -5,6 +5,7 @@
 //  POST /score  {key,list:[{board,score,week}]}   week: true when the round was played this week
 //  POST /leave  {key}              deletes the player and all their scores
 //  GET  /admin                     a page to remove nicknames, with the ADMIN_KEY
+import{DurableObject}from'cloudflare:workers';
 import{check,keyOf}from'./names.js';
 import{ADMIN}from'./admin.js';
 // The best possible score of a 7-question round (9 for Vietnam). Nothing above it is accepted.
@@ -17,7 +18,9 @@ const SQL=[`CREATE TABLE IF NOT EXISTS players(id INTEGER PRIMARY KEY,hash TEXT 
  `CREATE TABLE IF NOT EXISTS scores(player INTEGER NOT NULL,board TEXT NOT NULL,period TEXT NOT NULL,score INTEGER NOT NULL,at INTEGER NOT NULL,PRIMARY KEY(player,board,period)) WITHOUT ROWID`,
  `CREATE INDEX IF NOT EXISTS rank ON scores(board,period,score DESC,at)`,
  `CREATE TABLE IF NOT EXISTS banned(nkey TEXT PRIMARY KEY)`];
-let ready;const db=async env=>{await(ready??=env.DB.batch(SQL.map(s=>env.DB.prepare(s))).catch(e=>{ready=null;throw e}));return env.DB};
+// The scores live in one Durable Object with its own SQLite database, which Cloudflare makes by itself on the first visit.
+const store=ctx=>{const run=q=>ctx.storage.sql.exec(q.s,...q.v).toArray(),make=(s,v=[])=>({s,v,bind:(...v)=>make(s,v),first:async()=>run({s,v})[0]??null,all:async()=>({results:run({s,v})}),run:async()=>{run({s,v})}});
+ return{prepare:s=>make(s),batch:async l=>ctx.storage.transactionSync(()=>l.map(q=>({results:run(q)})))}};
 const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');
 const sha=async s=>hex(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s)));
 const no=(status,why,more)=>Object.assign(Error(why),{status,why,more});
@@ -52,19 +55,29 @@ const admin=async(d,b,env)=>{if(!env.ADMIN_KEY||env.ADMIN_KEY.length<12)throw no
  if(b.wipe){const k=keyOf(String(b.wipe));await d.prepare('DELETE FROM scores WHERE player=(SELECT id FROM players WHERE nkey=?)').bind(k).run();kept.clear()}
  return{list:(await d.prepare('SELECT nick,made,hidden FROM players ORDER BY id DESC LIMIT 300').all()).results}};
 
-export default{
- async fetch(req,env){const url=new URL(req.url),from=req.headers.get('Origin'),own=from===url.origin,ok=own||String(env.ORIGINS).split(',').includes(from);
+async function answer(req,env,d){const url=new URL(req.url),from=req.headers.get('Origin'),own=from===url.origin,ok=own||String(env.ORIGINS).split(',').includes(from);
   const head={'Content-Type':'application/json','Cache-Control':'no-store','X-Content-Type-Options':'nosniff',Vary:'Origin',...(ok&&{'Access-Control-Allow-Origin':from})},say=(o,status=200)=>new Response(JSON.stringify(o),{status,headers:head});
   if(req.method==='OPTIONS')return new Response(null,{status:204,headers:{...head,'Access-Control-Allow-Methods':'GET, POST','Access-Control-Allow-Headers':'Content-Type','Access-Control-Max-Age':'86400'}});
   const what=url.pathname.slice(1);
   try{
    if(req.method==='GET'){if(what==='admin')return new Response(ADMIN,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Robots-Tag':'noindex','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'"}});
-    if(what!=='top')throw no(404,'path');const b=url.searchParams.get('board');if(!Object.hasOwn(MAX,b))throw no(404,'board');return say(await top(await db(env),b))}
+    if(what!=='top')throw no(404,'path');const b=url.searchParams.get('board');if(!Object.hasOwn(MAX,b))throw no(404,'board');return say(await top(d,b))}
    if(req.method!=='POST'||!(what==='admin'||Object.hasOwn(ACT,what)))throw no(404,'path');if(!ok||what==='admin'&&!own)throw no(403,'origin');
-   if(env.LIMIT&&!(await env.LIMIT.limit({key:req.headers.get('CF-Connecting-IP')||''})).success)throw no(429,'busy');
    const text=await req.text();if(text.length>4000)throw no(413,'size');let b;try{b=JSON.parse(text)}catch{}if(!b||typeof b!=='object')throw no(400,'json');
-   const d=await db(env);return say(what==='admin'?await admin(d,b,env):await ACT[what](d,b))
-  }catch(e){return e.status?say({why:e.why,...e.more},e.status):(console.error(e),say({why:'error'},500))}},
- // Old weeks go after a week, and players who have not sent a score for 300 days go completely.
- async scheduled(_,env){const d=await db(env),t=Date.now(),old='SELECT id FROM players WHERE max(made,seen)<?';
-  await d.batch([d.prepare('DELETE FROM scores WHERE period<>? AND period<?').bind(ALL,week(t-7*864e5)),d.prepare(`DELETE FROM scores WHERE player IN(${old})`).bind(t-KEEP),d.prepare('DELETE FROM players WHERE max(made,seen)<?').bind(t-KEEP)])}};
+   return say(what==='admin'?await admin(d,b,env):await ACT[what](d,b))
+  }catch(e){return e.status?say({why:e.why,...e.more},e.status):(console.error(e),say({why:'error'},500))}}
+ 
+// Old weeks go after a week, and players who have not sent a score for 300 days go completely.
+const tidy=d=>{const t=Date.now(),old='SELECT id FROM players WHERE max(made,seen)<?';
+ return d.batch([d.prepare('DELETE FROM scores WHERE period<>? AND period<?').bind(ALL,week(t-7*864e5)),d.prepare(`DELETE FROM scores WHERE player IN(${old})`).bind(t-KEEP),d.prepare('DELETE FROM players WHERE max(made,seen)<?').bind(t-KEEP)])};
+export class Board extends DurableObject{
+ constructor(ctx,env){super(ctx,env);this.d=store(ctx);for(const s of SQL)ctx.storage.sql.exec(s)}
+ fetch(req){return answer(req,this.env,this.d)}
+ async tidy(){await tidy(this.d)}}
+const board=env=>env.BOARD.get(env.BOARD.idFromName('all'));
+export default{
+ async fetch(req,env){
+  if(req.method==='POST'&&env.LIMIT&&!(await env.LIMIT.limit({key:req.headers.get('CF-Connecting-IP')||''})).success){const from=req.headers.get('Origin');
+   return new Response('{"why":"busy"}',{status:429,headers:{'Content-Type':'application/json',Vary:'Origin',...(String(env.ORIGINS).split(',').includes(from)&&{'Access-Control-Allow-Origin':from})}})}
+  return board(env).fetch(req)},
+ scheduled:(_,env)=>board(env).tidy()};
