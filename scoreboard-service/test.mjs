@@ -19,6 +19,11 @@ const own={...O,Origin:U};assert.equal((await post('admin',{pass:'x'},own)).s,40
 assert.ok((await post('admin',{pass:'test-password-1',remove:'Panda'+id},own)).list);t=await get('psle');assert.equal(at(t.week,'Panda'),-1);
 assert.equal((await post('score',{key:b.key,list:[{board:'psle',score:1}]})).why,'renamed');assert.equal((await post('join',{nick:'Panda'+id})).why,'word');
 assert.equal((await post('name',{key:b.key,nick:'Zebra'+id})).nick,'Zebra'+id);t=await get('psle');assert.ok(at(t.week,'Zebra')>=0);
-await post('leave',{key:a.key});await post('leave',{key:b.key});t=await get('psle');assert.equal(at(t.all,'Tiger')+at(t.all,'Zebra'),-2);
+// One change every 7 days. A removed nickname can be replaced at once, as Panda was above.
+const day=864e5,late=await post('name',{key:b.key,nick:'Koala'+id});assert.equal(late.s,429);assert.equal(late.why,'soon');assert.ok(late.next>Date.now()+6.9*day&&late.next<Date.now()+7.1*day);
+assert.equal((await post('name',{key:a.key,nick:'ab'})).why,'length');const one=await post('name',{key:a.key,nick:'Lynx'+id});assert.equal(one.nick,'Lynx'+id);assert.ok(one.next>Date.now()+6.9*day);
+assert.equal((await post('name',{key:a.key,nick:'Tiger'+id})).why,'soon');
+
+await post('leave',{key:a.key});await post('leave',{key:b.key});t=await get('psle');assert.equal(at(t.all,'Lynx')+at(t.all,'Zebra'),-2);
 let hit=0;for(let i=0;i<34;i++)if((await post('leave',{key:'x'})).s===429)hit++;assert.ok(hit,'rate limit');
 console.log('All scoreboard service checks passed');
