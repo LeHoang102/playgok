@@ -30,8 +30,14 @@
 .scplay{display:flex;align-items:center;justify-content:center;min-height:52px;padding:6px 16px;border-radius:14px;background:var(--gold);font-weight:900;text-align:center;text-decoration:none}
 .scbtns{display:flex;flex-wrap:wrap;gap:8px}.scme{font-size:21px}.scfine{font-size:15px;font-weight:600}
 .scall{display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))}
-.scall button{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:52px;padding:8px 14px;border:0;border-radius:14px;background:#33172b0f;color:inherit;font:inherit;text-align:left;cursor:pointer}.scall b{text-align:right;white-space:nowrap;font-weight:900}
+.scall :is(button,a){text-decoration:none;display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:52px;padding:8px 14px;border:0;border-radius:14px;background:#33172b0f;color:inherit;font:inherit;text-align:left;cursor:pointer}.scall b{flex:none;text-align:right;white-space:nowrap;font-weight:900}
 .topbtns{display:flex;gap:8px;flex:none}
 .scoresbtn{display:inline-flex;align-items:center;gap:7px;min-height:44px;padding:0 16px;border-radius:22px;background:#fffffff0;color:var(--ink);text-decoration:none}
+/* Settings, on the home page. */
+#top h1{flex:1;margin-right:auto}
+#setbtn{flex:none;display:grid;place-items:center;width:48px;height:48px;padding:0;border:0;border-radius:24px;background:#fffffff0;color:var(--ink);cursor:pointer}
+#scset{width:min(560px,calc(100vw - 24px));max-height:calc(100dvh - 32px);overflow-y:auto;padding:20px;border:0;border-radius:22px;background:#fff;color:var(--ink)}#scset::backdrop{background:#33172ba6}
+#scset>*+*{margin-top:12px}#scset h2{font-size:28px}#scset h3{font-size:19px;margin-top:20px}
+.sctitle{display:flex;justify-content:space-between;align-items:center}.sctitle button{display:grid;place-items:center;width:44px;height:44px;border:0;border-radius:22px;background:#33172b14;color:inherit;cursor:pointer}
 @media(max-width:799px){.sctwo{grid-template-columns:minmax(0,1fr)}#scores .sccard{padding:16px}}
-@media(max-width:599px){#top .topbtns{flex-direction:column;align-items:flex-end}}
+@media(max-width:599px){#top header{flex-wrap:wrap;gap:8px}#top h1{order:1;flex:1 0 100%}#top .topbtns{margin-left:auto}#top img{height:318px}}

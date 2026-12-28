@@ -1,7 +1,7 @@
-// Score records and the scoreboard for all players, in every game and on the Scores page (/scores/).
+// Score records and the scoreboard for all players, in every game, on the Scores page (/scores/) and in Settings on the home page.
 // This file loads before game.js and adds to GokHabit, so the games themselves do not change.
 // The player's own record stays in this browser. A score is only sent once the player has chosen a nickname.
-// gok-scores-v1: {v:1, n: rounds counted, me: {key, nick}, g: {board: {r: last 10 rounds [score, day, part], b: [best, day], w: [week, best], sa, sw: best scores already sent}}}
+// gok-scores-v1: {v:1, n: rounds counted, me: {key, nick}, next: when the nickname can change again, g: {board: {r: last 10 rounds [score, day, part], b: [best, day], w: [week, best], sa, sw: best scores already sent}}}
 {
 const API=''; // address of the scoreboard service, without a slash at the end. Empty: only the player's own record is shown
 const KEY='gok-scores-v1',ROOT=new URL('.',document.currentScript.src).href;
@@ -28,7 +28,7 @@ const add=(id,n,part)=>edit(D=>{const g=D.g[id]=D.g[id]||{r:[],b:[0,0]},d=num(ne
 const weekBest=g=>g?.w?.[0]===week()?g.w[1]:0;
 
 // ---------- the scoreboard service ----------
-const call=async(path,body)=>{const r=await fetch(API+path,{signal:AbortSignal.timeout(8000),...(body&&{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})}),o=await r.json();if(!r.ok)throw Object.assign(Error(o.why),{why:o.why});return o};
+const call=async(path,body)=>{const r=await fetch(API+path,{signal:AbortSignal.timeout(8000),...(body&&{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})}),o=await r.json();if(!r.ok)throw Object.assign(Error(o.why),{why:o.why,next:o.next});return o};
 let line=Promise.resolve(); // one request that changes something at a time
 const queue=f=>line=line.then(f,f);
 // Sends every best score that the service does not have yet. A score that could not be sent goes along the next time.
@@ -42,8 +42,13 @@ const WHY={space:'Use one word, without spaces.',length:'Use 3 to 14 letters or 
 const pick=a=>a[Math.random()*a.length|0],idea=()=>pick(['Brave','Happy','Swift','Lucky','Sunny','Clever','Cosmic','Jolly','Mighty','Turbo','Fuzzy','Magic'])+pick(['Otter','Panda','Tiger','Gecko','Koala','Robin','Whale','Lynx','Rhino','Bee','Yak','Dino'])+(10+Math.random()*90|0);
 
 // ---------- pieces of screens ----------
-const form=(why='')=>`<div class="scjoin"><label for="scnick"><b>${why||'Join the scoreboard'}</b></label><p>Make up a nickname. <b>Don’t use your real name</b>, because everyone can see it. We keep only your nickname and best scores.</p><div class="scin"><input id="scnick" maxlength="14" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="go" placeholder="Nickname"><button data-sc="join">Join</button></div><div class="scideas"><span>Ideas:</span>${[idea(),idea(),idea()].map(x=>`<button data-sc="idea">${x}</button>`).join('')}</div><p id="scmsg" role="status"></p></div>`;
+// A nickname can change once every 7 days. The service checks it. Leaving starts the 7 days too, so that leaving and joining again is no way around it.
+const WAIT=7*864e5,wait=D=>!D.me?.hid&&D.next>Date.now()?D.next:0,day=t=>new Date(t).toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'});
+const form=(why='',go='Join')=>`<div class="scjoin"><label for="scnick"><b>${why||'Join the scoreboard'}</b></label><p>Make up a nickname. <b>Don’t use your real name</b>, because everyone can see it. We keep only your nickname and best scores.</p><div class="scin"><input id="scnick" maxlength="14" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="go" placeholder="Nickname"><button data-sc="join">${go}</button></div><div class="scideas"><span>Ideas:</span>${[idea(),idea(),idea()].map(x=>`<button data-sc="idea">${x}</button>`).join('')}</div><p id="scmsg" role="status"></p></div>`;
 const table=(rows,id,me,n)=>{const nick=me&&!me.hid&&me.nick;let last=null,pos=0;const at=rows.findIndex(r=>r.nick===nick);return rows.length?`<ol class="sctop">${rows.map((r,i)=>{if(r.score!==last){pos=i+1;last=r.score}return i<n||i===at?`<li class="${i===at?'me':''}${pos<4?' p'+pos:''}"><i>${pos}</i><b>${esc(r.nick)}${i===at?' <small>(you)</small>':''}</b><span>${B[id].u(r.score)}</span></li>`:''}).join('')}</ol>`:''};
+const player=D=>{const me=D.me,w=wait(D);return!me?w?`<p>You left the scoreboard. You can join again on ${day(w)}.</p>`:form():me.hid?form('Please choose another nickname','Save'):ask==='name'?form('Change your nickname','Save')+'<p class="scfine">You can change it once every 7 days.</p><div class="scbtns"><button data-sc="keep">Keep my nickname</button></div>'
+ :ask==='leave'?`<p>Take <b>${esc(me.nick)}</b> and all your scores off the scoreboard? Your own record on this device stays. You can join again after 7 days.</p><div class="scbtns"><button data-sc="leave">Yes, take me off</button><button data-sc="keep">No, stay</button></div>`
+ :`<p>You play as <b class="scme">${esc(me.nick)}</b></p>${w?`<p class="scfine">You can change your nickname again on ${day(w)}.</p>`:''}<div class="scbtns">${w?'':'<button data-sc="name">Change nickname</button>'}<button data-sc="askleave">Leave the scoreboard</button></div>`};
 const none={week:'No scores this week yet. Be the first!',all:'No scores yet. Be the first!'},away='The scoreboard can’t be reached right now. Your scores are safe on this device and will be added later.';
 const seen={};const top=async id=>seen[id]=await call('/top?board='+id);
 
@@ -53,7 +58,7 @@ const all=id=>`<a class="opt sclink" href="${ROOT}scores/#${id}">All my scores${
 const inner=(id,state)=>{const D=load(),g=D.g[id];if(!API)return`<p class="q">My last rounds</p>${rounds(g,id,5)}${all(id)}`;
  const t=seen[id],mine=weekBest(g);return`<p class="q">Scoreboard this week</p>${t?table(t.week,id,D.me,5)||`<p>${none.week}</p>`:`<p>${state==='away'?away:'Loading the scoreboard…'}</p>`}
  ${t&&D.me&&!D.me.hid&&mine&&!t.week.some(r=>r.nick===D.me.nick)?`<p>${state==='away'?away:`Your best this week is ${B[id].u(mine)}. The top 20 is still ahead of you.`}</p>`:''}
- ${!D.me?form():D.me.hid?form('Please choose another nickname'):''}${all(id)}`};
+ ${!D.me||D.me.hid?player(D):''}${all(id)}`};
 const draw=(id,state)=>{const c=$('#sccard');if(c&&c.dataset.id===id&&!$('#scnick')?.value)c.innerHTML=inner(id,state)};
 const refresh=async id=>{if(!API)return;let bad='';try{await send()}catch{bad='away'}try{await top(id)}catch{bad='away'}draw(id,bad)};
 const done=new WeakSet;
@@ -76,8 +81,7 @@ const page=$('#scores');let tab='week',cur='',ask='';
 const level=id=>{const p=get(B[id].k)?.lv?.[B[id].lv||'main']||0;let l=1,x=p;while(x>=l+4)x-=l+++4;return l};
 const lately=D=>Object.keys(D.g).filter(id=>B[id]&&D.g[id].r.length+D.g[id].b[0]).sort((a,b)=>(D.g[b].r.at(-1)?.[1]||0)-(D.g[a].r.at(-1)?.[1]||0));
 function show(state){const D=load(),mine=lately(D),g=D.g[cur],t=seen[cur],me=D.me,x=$('#scnick')?.value;const w=weekBest(g);
- page.innerHTML=`${API?`<section class="sccard">${!me?form():me.hid?form('Please choose another nickname'):ask==='name'?form('Change your nickname'):ask==='leave'?`<p>Take <b>${esc(me.nick)}</b> and all your scores off the scoreboard? Your own record on this device stays.</p><div class="scbtns"><button data-sc="leave">Yes, take me off</button><button data-sc="keep">No, stay</button></div>`
-  :`<p>You play as <b class="scme">${esc(me.nick)}</b></p><div class="scbtns"><button data-sc="name">Change nickname</button><button data-sc="askleave">Leave the scoreboard</button></div>`}</section>`:''}
+ page.innerHTML=`${API?`<section class="sccard">${player(D)}</section>`:''}
  <label class="scpick"><span>Game</span><select id="scgame">${Object.entries(B).map(([id,b])=>`<option value="${id}"${id===cur?' selected':''}>${b.n}</option>`).join('')}</select></label>
  <div class="sctwo${API?'':' one'}">${API?`<section class="sccard"><h2>Scoreboard</h2><div class="sctabs" role="group" aria-label="Period"><button data-sc="tab" data-v="week" aria-pressed="${tab==='week'}">This week</button><button data-sc="tab" data-v="all" aria-pressed="${tab==='all'}">All time</button></div>${t?table(t[tab],cur,me,20)||`<p>${none[tab]}</p>`:`<p>${state==='away'?away:'Loading the scoreboard…'}</p>`}${tab==='week'?'<p class="scfine">A new week starts every Monday.</p>':''}</section>`:''}
  <section class="sccard"><h2>My record</h2>${g&&g.r.length+g.b[0]?`<div class="scbig"><p>Best<b>${B[cur].u(g.b[0])}</b>${g.b[1]?`<small>${when(g.b[1])}</small>`:''}</p><p>This week<b>${w?B[cur].u(w):'None yet'}</b></p><p>Level<b>${level(cur)}</b></p></div><h3>Last rounds</h3>${rounds(g,cur)}`:'<p>You haven’t finished a round of this game on this device yet.</p>'}<a class="scplay" href="${ROOT}${B[cur].go||cur}/">Play ${esc(B[cur].n.split(',')[0])}</a></section></div>
@@ -86,16 +90,23 @@ function show(state){const D=load(),mine=lately(D),g=D.g[cur],t=seen[cur],me=D.m
 async function choose(id){cur=B[id]?id:lately(load())[0]||'pick-a-beast';show();if(!API)return;let bad='';try{await send()}catch{}try{const c=cur;await top(c)}catch{bad='away'}show(bad)}
 if(page){edit(()=>{});addEventListener('hashchange',()=>choose(location.hash.slice(1)));page.addEventListener('change',e=>{if(e.target.id==='scgame'){history.replaceState(null,'','#'+e.target.value);choose(e.target.value).then(()=>{});$('#scgame').focus()}});choose(location.hash.slice(1))}
 
+// ---------- Settings, on the home page ----------
+let box=null;
+function settings(){const D=load(),mine=lately(D);box.innerHTML=`<div class="sctitle"><h2 id="scset-t">Settings</h2><button data-sc="close" aria-label="Close"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg></button></div>
+ ${API?`<h3>Nickname</h3>${player(D)}`:''}<h3>My best scores</h3>${mine.length?`<div class="scall">${mine.map(id=>`<a href="${ROOT}scores/#${id}"><span>${B[id].n}</span><b>${B[id].u(D.g[id].b[0])}</b></a>`).join('')}</div>`:'<p>Finish a round in any game, and your best score shows up here.</p>'}<a class="scplay" href="${ROOT}scores/">All my scores${API?' and scoreboards':''}</a>`}
+const open=()=>{if(!box){box=document.createElement('dialog');box.id='scset';box.className='sccard';box.setAttribute('aria-labelledby','scset-t');document.body.append(box);box.addEventListener('click',e=>{if(e.target===box)box.close()});box.addEventListener('close',()=>{ask='';box.innerHTML=''})}ask='';settings();box.showModal()};
+const view=()=>box?.open?settings():show();
+
 // ---------- buttons ----------
 const say=t=>{const e=$('#scmsg');if(e)e.textContent=t};
-const again=()=>page?choose(cur):refresh(card);
+const again=()=>{if(box?.open){settings();send().catch(()=>{})}else if(page)choose(cur);else refresh(card)};
 const DO={idea(b){$('#scnick').value=b.textContent;$('#scnick').focus({preventScroll:true});say('')},tab(b){tab=b.dataset.v;show();page.querySelector(`[data-sc=tab][data-v=${tab}]`).focus()},game(b){history.replaceState(null,'','#'+b.dataset.v);choose(b.dataset.v);$('#scgame').scrollIntoView({block:'center'});$('#scgame').focus({preventScroll:true})},
- name(){ask='name';show();$('#scnick').focus()},askleave(){ask='leave';show();page.querySelector('[data-sc=keep]').focus()},keep(){ask='';show()},
- leave:()=>queue(async()=>{try{await call('/leave',{key:load().me.key})}catch(e){if(e.why!=='key'){alertless('That did not work. Try again in a minute.');return}}edit(D=>{D.me=null;fresh(D)});ask='';for(const k in seen)delete seen[k];again()}),
+ settings:()=>open(),close(){box.close()},name(){ask='name';view();$('#scnick').focus()},askleave(){ask='leave';view();$('[data-sc=keep]').focus()},keep(){ask='';view();$('[data-sc=askleave]').focus()},
+ leave:()=>queue(async()=>{try{await call('/leave',{key:load().me.key})}catch(e){if(e.why!=='key'){alertless('That did not work. Try again in a minute.');return}}edit(D=>{D.me=null;D.next=Math.max(D.next||0,Date.now()+WAIT);fresh(D)});ask='';for(const k in seen)delete seen[k];again()}),
  join:b=>queue(async()=>{const nick=$('#scnick').value.trim(),me=load().me;if(!nick)return say('Type a nickname first.');b.disabled=true;say('One moment…');
-  try{const r=await call(me?'/name':'/join',me?{key:me.key,nick}:{nick});edit(D=>{D.n=D.n||1;D.me=me?{key:me.key,nick:r.nick}:r});ask='';$('#scnick').value='';for(const k in seen)delete seen[k];again()}
-  catch(e){if(e.why==='key'){edit(D=>{D.me=null;fresh(D)});say('Tap Join once more.')}else say(WHY[e.why]||'That did not work. Try again in a minute.')}b.disabled=false})};
-const alertless=t=>{const p=page?.querySelector('.scbtns');if(p)p.insertAdjacentHTML('afterend',`<p role="status">${t}</p>`)};
+  try{const r=await call(me?'/name':'/join',me?{key:me.key,nick}:{nick});edit(D=>{D.n=D.n||1;D.me=me?{key:me.key,nick:r.nick}:{key:r.key,nick:r.nick};D.next=r.next||0});ask='';$('#scnick').value='';for(const k in seen)delete seen[k];again()}
+  catch(e){if(e.why==='soon'){edit(D=>{D.next=e.next});ask='';$('#scnick').value='';again();return}if(e.why==='key'){edit(D=>{D.me=null;fresh(D)});say('Tap Join once more.')}else say(WHY[e.why]||'That did not work. Try again in a minute.')}b.disabled=false})};
+const alertless=t=>{const p=$('.scbtns');if(p)p.insertAdjacentHTML('afterend',`<p role="status">${t}</p>`)};
 document.addEventListener('click',e=>{const b=e.target.closest('[data-sc]');if(b&&!b.disabled)DO[b.dataset.sc](b)});
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='scnick'){e.preventDefault();$('[data-sc=join]').click()}});
 }
