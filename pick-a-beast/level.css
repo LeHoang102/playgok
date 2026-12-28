@@ -1,0 +1,14 @@
+/* Levels, the same in every Games of Knowledge game. Colours and corners come from the game's own style.css. */
+.lvcard{display:grid;grid-template-columns:auto minmax(0,1fr);gap:14px;align-items:center;padding:10px 16px 12px 10px;border-radius:var(--lvr,18px);background:#00000038;color:#fff;line-height:1.3}
+.lvcard b{display:block}.lvcard span{font-size:15px}
+.lvnum{min-width:70px;padding:7px 10px 5px;border-radius:calc(var(--lvr,18px)*.75);background:#fff;color:var(--ink);text-align:center;font-size:34px;line-height:1}
+.lvnum small{display:block;font-size:14px;line-height:1.1}
+.lvbar{height:10px;margin:6px 0 5px;border-radius:5px;background:#ffffff38;overflow:hidden}.lvbar i{display:block;height:100%;border-radius:5px;background:#6fe3a8;transition:width .5s}
+#hud .lvchip{font-weight:800;padding:0 12px;white-space:nowrap}
+.lvup{padding:10px 14px;border-radius:calc(var(--lvr,18px)*.7);background:var(--ink);color:#fff;font-size:17px;line-height:1.35}.lvup b{font-size:22px;display:block}
+.lvline{font-size:15px;opacity:.85}
+.tag{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:4px 10px;margin:0;font-size:15px;font-weight:700;line-height:1.3}.tag span{opacity:.8}
+.tag b{flex:none;padding:3px 10px;border-radius:calc(var(--lvr,18px)*.5);color:var(--ink);background:#e1e8e6}.tag .t1{background:#c8f0db}.tag .t2{background:#ffe08a}.tag .t3{background:#ffc4b5}.tag .boss{background:var(--ink);color:#fff}
+.solo{margin:0;font-size:16px;font-weight:800;color:var(--bad)}.loss{margin:0;font-weight:800;color:var(--bad)}
+#saved{font-size:15px;opacity:.88}#saved:empty{display:none}
+@media(prefers-reduced-motion:reduce){.lvbar i{transition:none}}
