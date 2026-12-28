@@ -1,0 +1,17 @@
+// Cloudflare runs only the scoreboard service (scoreboard-service/). The website itself is on GitHub Pages.
+// The secret ADMIN_KEY, set in the Cloudflare dashboard, opens the page /admin that removes nicknames.
+{
+ "name": "playgok",
+ "main": "scoreboard-service/src/index.js",
+ "compatibility_date": "2026-12-01",
+ "workers_dev": true,
+ "preview_urls": false,
+ "keep_vars": true,
+ "vars": { "ORIGINS": "https://playgok.com,https://www.playgok.com" },
+ "durable_objects": { "bindings": [{ "name": "BOARD", "class_name": "Board" }] },
+ "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Board"] }],
+ // At most 30 changes a minute from one internet address. A class behind one school address shares it. The address is not stored.
+ "ratelimits": [{ "name": "LIMIT", "namespace_id": "2201", "simple": { "limit": 30, "period": 60 } }],
+ // Every Monday at 03:00 in Singapore: old weeks and players who stopped long ago are deleted.
+ "triggers": { "crons": ["0 19 * * SUN"] }
+}

@@ -1,0 +1,43 @@
+/* The scoreboard and score records: the card in each game, and the Scores page. */
+.sccard .sclink{display:flex;align-items:center;justify-content:center;text-align:center;text-decoration:none}
+#panel a.flat.sclink{display:flex;align-items:center;justify-content:center;text-align:center;text-decoration:none;color:inherit}
+:is(.sctop,.scrow){list-style:none;margin:0;padding:0}
+.sctop li{display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:10px;align-items:center;min-height:44px;padding:4px 10px 4px 4px;border-radius:12px;font-size:17px;line-height:1.25}
+.sctop li.me{background:#ffe89a}
+.sctop i{width:32px;height:32px;display:grid;place-items:center;border-radius:50%;background:#33172b14;font-style:normal;font-weight:800;font-size:16px}
+.sctop .p1 i{background:#ffc928}.sctop .p2 i{background:#cfd6df}.sctop .p3 i{background:#eab183}
+.sctop b{overflow-wrap:anywhere}.sctop small{font-size:14px;font-weight:600}.sctop span{font-weight:800;text-align:right}
+.scrow li{display:grid;grid-template-columns:minmax(92px,auto) minmax(40px,1fr) auto;gap:10px;align-items:center;padding:5px 0;font-size:16px}
+.scrow i{height:10px;border-radius:5px;background:#33172b1a;overflow:hidden}.scrow u{display:block;height:100%;border-radius:5px;background:#17734a}
+.scjoin{padding:14px;border-radius:14px;background:#33172b0f}.scjoin>*+*{margin-top:8px}.scjoin label b{font-size:18px}.scjoin p{font-size:16px;line-height:1.4;font-weight:600}
+.scin{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+#scnick{width:100%;min-height:50px;padding:0 14px;border:2px solid #7a6574;border-radius:12px;background:#fff;color:#33172b;font:inherit;font-weight:800}
+#scnick::placeholder{color:#6d5c68;font-weight:600}
+.scin button,.scideas button,.scbtns button{min-height:44px;border:0;border-radius:12px;padding:0 16px;font:inherit;font-weight:800;color:#33172b;cursor:pointer}
+.scin button{background:#ffc928}.scin button:disabled{opacity:.5}
+.scideas{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.scideas span{font-size:15px}.scideas button,.scbtns button{background:#fff;box-shadow:inset 0 0 0 2px #33172b40;font-size:15px;padding:0 12px}
+#scmsg{font-weight:800}#scmsg:empty{display:none}
+/* The Scores page. */
+#scores{display:grid;gap:18px}
+#scores .sccard{padding:20px;border-radius:20px;background:#fff;color:var(--ink)}#scores .sccard>*+*{margin-top:12px}
+#scores h2{font-size:26px}#scores h3{font-size:18px}
+.scpick{display:flex;align-items:center;gap:12px;font-size:19px}
+.scpick select{flex:1;max-width:460px;min-height:52px;padding:0 14px;border:0;border-radius:14px;background:#fff;color:var(--ink);font:inherit;font-weight:800}
+.sctwo{display:grid;gap:18px;align-items:start;grid-template-columns:repeat(2,minmax(0,1fr))}.sctwo.one{grid-template-columns:minmax(0,1fr)}
+.sctabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border-radius:14px;background:#33172b14}
+.sctabs button{min-height:44px;border:0;border-radius:11px;background:none;color:inherit;font:inherit;font-weight:800;cursor:pointer}.sctabs [aria-pressed=true]{background:#fff;box-shadow:0 1px 4px #0003}
+.scbig{display:grid;grid-template-columns:repeat(auto-fit,minmax(88px,1fr));gap:10px}.scbig p{padding:12px 14px;border-radius:14px;background:#33172b0f;font-size:15px;line-height:1.3}.scbig b{display:block;font-size:21px}.scbig small{font-size:14px;font-weight:600}
+.scplay{display:flex;align-items:center;justify-content:center;min-height:52px;padding:6px 16px;border-radius:14px;background:var(--gold);font-weight:900;text-align:center;text-decoration:none}
+.scbtns{display:flex;flex-wrap:wrap;gap:8px}.scme{font-size:21px}.scfine{font-size:15px;font-weight:600}
+.scall{display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))}
+.scall :is(button,a){text-decoration:none;display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:52px;padding:8px 14px;border:0;border-radius:14px;background:#33172b0f;color:inherit;font:inherit;text-align:left;cursor:pointer}.scall b{flex:none;text-align:right;white-space:nowrap;font-weight:900}
+.topbtns{display:flex;gap:8px;flex:none}
+.scoresbtn{display:inline-flex;align-items:center;gap:7px;min-height:44px;padding:0 16px;border-radius:22px;background:#fffffff0;color:var(--ink);text-decoration:none}
+/* Settings, on the home page. */
+#top h1{flex:1;margin-right:auto}
+#setbtn{flex:none;display:grid;place-items:center;width:48px;height:48px;padding:0;border:0;border-radius:24px;background:#fffffff0;color:var(--ink);cursor:pointer}
+#scset{width:min(560px,calc(100vw - 24px));max-height:calc(100dvh - 32px);overflow-y:auto;padding:20px;border:0;border-radius:22px;background:#fff;color:var(--ink)}#scset::backdrop{background:#33172ba6}
+#scset>*+*{margin-top:12px}#scset h2{font-size:28px}#scset h3{font-size:19px;margin-top:20px}
+.sctitle{display:flex;justify-content:space-between;align-items:center}.sctitle button{display:grid;place-items:center;width:44px;height:44px;border:0;border-radius:22px;background:#33172b14;color:inherit;cursor:pointer}
+@media(max-width:799px){.sctwo{grid-template-columns:minmax(0,1fr)}#scores .sccard{padding:16px}}
+@media(max-width:599px){#top header{flex-wrap:wrap;gap:8px}#top h1{order:1;flex:1 0 100%}#top .topbtns{margin-left:auto}}

@@ -2,14 +2,14 @@
 const $=s=>document.querySelector(s),app=$('#app'),panel=$('#panel'),KEY='gok-civil-v1',M=[0,10,20,35],BONUS=5,LOSS=5,FALL=15,CRACKS=3,TOP=BANK.topics;
 const esc=s=>String(s).replace(/[&<>"']/g,x=>`&#${x.charCodeAt(0)};`);
 
-// ---------- random numbers: seeded, so everyone gets the same daily bridge ----------
+// ---------- random numbers: seeded, so a shared set has the same questions for both players ----------
 const seeded=str=>{let h=1779033703;for(const ch of str)h=Math.imul(h^ch.charCodeAt(0),3432918353),h=h<<13|h>>>19;return()=>{h=h+0x6D2B79F5|0;let t=Math.imul(h^h>>>15,1|h);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}};
 const kit=R=>({R,int:(a,b)=>a+Math.floor(R()*(b-a+1)),pick:a=>a[Math.floor(R()*a.length)],mix:a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(R()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}});
 const day=(o=0)=>{const d=new Date;d.setDate(d.getDate()+o);return`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
 
 // ---------- saved progress: this browser, and the player's private cloud copy when signed in ----------
 const fresh=()=>({v:1,n:0,lv:{main:0},stats:{},best:0,last:'',streak:0,daily:{},finds:[],miss:[],seen:[],cur:null,mute:false});
-const LV=GokLevel,STORE=GokProgress(KEY,'gok-civil'),HB=GokHabit({id:'gok-civil',get:()=>S,same:(a,b)=>a.id===b.id&&a.svg===b.svg,things:'landmarks',score:n=>n+' m'});
+const LV=GokLevel,STORE=GokProgress(KEY,'gok-civil'),HB=GokHabit({id:'gok-civil',get:()=>S,same:(a,b)=>a.id===b.id&&a.svg===b.svg,key:q=>q.q+q.svg,things:'landmarks',score:n=>n+' m'});
 const HP=GokHealth({get:()=>S,asking:()=>view==='run'&&!busy,save:()=>save(),late(){msg='';HP.hurt(S.cur);finish(0,'b')}});
 let S=fresh(),view='home',typed='',msg='',busy=false;
 const sound=()=>({hurt:0,top:0,wreck:[],lost:0,falls:0});
@@ -20,22 +20,23 @@ const link=()=>STORE.connect(d=>{if(d&&d.v===1&&d.n>S.n){const{cur,end}=S;load({
 STORE.onchange(()=>{const e=$('#saved');if(e)e.textContent=STORE.note()});
 
 // ---------- building a run ----------
-function make(topic,tier,k,used,free){let c=BANK.list.map((_,i)=>i).filter(i=>BANK.list[i][0]===topic&&BANK.list[i][1]===tier);const un=c.filter(i=>!used.includes(i));if(un.length)c=un;
- if(free){const age=i=>S.seen.lastIndexOf(i),lo=Math.min(...c.map(age));c=c.filter(i=>age(i)===lo)}
- const i=k.pick(c),{opts,...q}=BANK.list[i][2](k);return{id:i,topic,tier,...q,...(opts?{opts:k.mix(opts),ok:opts[0]}:{})}}
+// Shared sets pick with make(), so a code always gives the same questions. All other runs use HB.deal, which knows what was seen.
+function make(topic,tier,k,used){let c=BANK.list.map((_,i)=>i).filter(i=>BANK.list[i][0]===topic&&BANK.list[i][1]===tier);const un=c.filter(i=>!used.includes(i));if(un.length)c=un;return build(k.pick(c),k)}
+function build(i,k){const[topic,tier]=BANK.list[i],{opts,...q}=BANK.list[i][2](k);return{id:i,topic,tier,...q,...(opts?{opts:k.mix(opts),ok:opts[0]}:{})}}
 // How many questions the bank has of each difficulty. They are generated and can repeat with new numbers, so they count nine times.
 const stock=t=>[1,2,3].map(x=>BANK.list.filter(q=>q[0]===t&&q[1]===x).length*9);
-function start(kind,topic,code,guest){const D=kind==='duel'&&HB.read(code);const seed=kind==='daily'?day():D?D.code:String(Math.random()),k=kit(seeded(seed));let plan;
+function start(kind,topic,code,guest){const D=kind==='duel'&&HB.read(code);const seed=kind==='daily'?HB.daily(day()):D?D.code:String(Math.random()),k=kit(seeded(seed));let plan;
  // Every topic question has its topic and its difficulty. The fifth is the harder one.
  const mix=LV.mix(D?D.passes:S.lv.main,k,topic&&stock(topic)),ask=(t,i)=>({t,tier:mix.t[i],boss:i===4,solo:i===4&&mix.solo});
  if(kind==='topic')plan=mix.t.map((_,i)=>ask(topic,i));
  else if(kind==='fix'||kind==='back')plan=(kind==='back'?HB.due():HB.toFix()).slice(0,7).map(q=>({q}));
- else{const t=k.mix(Object.keys(TOP)),e=k.mix(BANK.est.map((_,i)=>i));const a=t.slice(0,5).map(ask);plan=[a[0],a[1],{est:e[0]},a[2],a[3],{est:e[1]},a[4]]}
+ else{const t=k.mix(Object.keys(TOP)),e=D?k.mix(BANK.est.map((_,i)=>i)):HB.rare(BANK.est.map((_,i)=>'e'+i),k,2).map(x=>+x.slice(1));const a=t.slice(0,5).map(ask);plan=[a[0],a[1],{est:e[0]},a[2],a[3],{est:e[1]},a[4]]}
  S.cur={kind,...(D&&{code:D.code,guest:!!guest,first:guest&&guest.first}),topic,seed,plan,i:0,depth:0,combo:0,log:[],used:[],...sound()};if(kind==='daily')S.cur.day=day();slot();view='run';Scene.jump(0);save();render()}
 function slot(){const C=S.cur,p=C.plan[C.i],k=kit(seeded(C.seed+'#'+C.i));typed='';msg='';Object.assign(C,{boss:!!p.boss,solo:!!p.solo,tries:0,out:[],res:null,hit:null,q:null,est:null,step:'ask'});HP.ask(C);
  if(p.q)C.q=p.q;
  else if(p.est!==undefined){const e=BANK.est[p.est],r=.12+k.R()*.2;C.est=p.est;C.val=snap(e,e.lo+(e.hi-e.lo)*(k.R()<.5?r:1-r))}
- else C.q=make(p.t||p,p.tier||2,k,C.used,!HB.fixed(C))}
+ else{const t=p.t||p,x=p.tier||2;C.q=HB.fixed(C)?make(t,x,k,C.used):HB.deal(C,k,{tiers:[x,...[1,2,3].filter(y=>y!==x).sort((a,b)=>Math.abs(a-x)-Math.abs(b-x)||(p.boss?b-a:a-b))],topics:C.topic?[t]:[t,...Object.keys(TOP).filter(y=>y!==t)],list:(t,x)=>BANK.list.map((_,i)=>i).filter(i=>BANK.list[i][0]===t&&BANK.list[i][1]===x),made:i=>BANK.list[i][2].length>0,build:i=>build(i,k)})}
+ C.q?HB.sawQ(C,C.q,BANK.list[C.q.id][2].length>0):HB.saw(C,'e'+C.est)}
 const snap=(e,v)=>+(e.lo+Math.round((v-e.lo)/e.step)*e.step).toFixed(2);
 
 // ---------- damage ----------
@@ -57,7 +58,7 @@ function answer(v){if(busy)return;const C=S.cur;if(!C||C.step!=='ask'||!C.q)retu
  finish(0,'b')}
 function guess(){const C=S.cur;if(busy||!C||C.step!=='ask'||C.est===null)return;const e=BANK.est[C.est],d=Math.abs(C.val-e.a)/e.a;C.off=d;const t=d<=.05?3:d<=.15?2:d<=.3?1:0;if(!t)HP.hurt(C);finish(M[t],t?'n'+t:'b')}
 async function finish(m,mark){const C=S.cur,T=C.guest?structuredClone(S):S,q=C.q,first=mark==='g'||mark[0]==='n';C.hit=mark==='b'?hit(C):null;const mend=first&&C.hurt>0;if(mend)C.hurt--;C.combo=first?C.combo+1:0;const bonus=C.combo>=3?BONUS:0;m=HB.worth(C,m);C.res={m,bonus,mark,mend,lv:mark==='b'||C.guest?null:HP.win(C,LV.win(S.lv))};C.step='done';C.log.push({mark,q:mark==='b'&&q?q:null});C.depth+=m+bonus;C.top=Math.max(C.top,C.depth);T.n++;
- if(q){const s=T.stats[q.topic]=T.stats[q.topic]||[0,0];s[0]++;if(mark==='g')s[1]++;C.used.push(q.id);T.seen=T.seen.filter(x=>x!==q.id).concat(q.id).slice(-150);
+ if(q){const s=T.stats[q.topic]=T.stats[q.topic]||[0,0];s[0]++;if(mark==='g')s[1]++;C.used.push(q.id);
   const same=x=>x.id===q.id&&x.svg===q.svg;if(mark==='g')T.miss=T.miss.filter(x=>!same(x));else if(!T.miss.some(same))T.miss=T.miss.concat(q).slice(-20)}
  HB.note(C,q,mark,{reach:reach(C.depth),best:S.best,was:C.depth-m-bonus,now:C.depth});
  save();if(m){busy=true;Snd.build();render();await Scene.go(C.depth,hud,{hurt:C.hurt});busy=false;if(S.cur!==C)return;Snd.good();if(C.res.lv?.up||C.res.find||C.res.goal)setTimeout(Snd.good,300)}else{busy=true;render();await crash(C);busy=false;if(S.cur!==C)return;calmDown(C)}render();$('#next')?.focus({preventScroll:true})}
@@ -105,13 +106,13 @@ home(){const C=S.cur,fix=HB.toFix(),done=S.daily[day()],b=S.best;
  return`${HB.today('main','Answer civil engineering questions to build a bridge across the strait.')}
  ${LV.card(S.lv.main,HP.line())}
  ${C?`<button class="big" data-a="resume">Continue your bridge<small>Question ${C.i+1} of ${C.plan.length}, ${C.depth} m built</small></button>`:''}
- <button class="big ${C?'alt':''}" data-a="daily">Today’s bridge<small>${done!==undefined?`You built ${done} m. Play again for practice`:'7 questions, new every day'}</small></button>
+ <button class="big ${C?'alt':''}" data-a="daily">Today’s bridge<small>${done!==undefined?`You built ${done} m. Play again with new questions`:'7 questions, new every day'}</small></button>
  ${HB.back()}
  <button class="big alt" data-a="free">Unlimited bridge<small>${b?`Your best is ${b} m`:'New questions every time'}</small></button>
  ${fix.length?`<button class="big alt" data-a="fix">Repair job<small>${fix.length} question${fix.length>1?'s':''} to get right this time</small></button>`:''}
  <div class="row"><button class="flat" data-a="topics">Topics and progress</button><button class="flat" data-a="finds">Landmarks ${S.finds.length}/${FINDS.length}</button></div>
  <button class="flat wide" data-a="duel">Challenge a friend or parent</button>
- <details><summary>How to play</summary>${LV.how}${HP.how}${HB.how}<p>Harder questions build further: easy 10 m, medium 20 m, hard 35 m.</p><p>If you miss, you get a hint and a second try for half the length.</p><p>Estimate rounds have one try: within 5% builds 35 m, within 15% builds 20 m, within 30% builds 10 m.</p><p>Typed answers count if they are within 1%, except staff levels, which need two decimals.</p><p>Every wrong answer takes away ${LOSS} m and opens a crack in the bridge. The third crack, or running out of hearts, brings down ${FALL} m more. A right answer on the first try mends one crack.</p><p>Three right in a row adds 5 m to every span until you miss.</p></details>
+ ${GokScores.link()}<details><summary>How to play</summary>${LV.how}${HP.how}${HB.how}<p>Harder questions build further: easy 10 m, medium 20 m, hard 35 m.</p><p>If you miss, you get a hint and a second try for half the length.</p><p>Estimate rounds have one try: within 5% builds 35 m, within 15% builds 20 m, within 30% builds 10 m.</p><p>Typed answers count if they are within 1%, except staff levels, which need two decimals.</p><p>Every wrong answer takes away ${LOSS} m and opens a crack in the bridge. The third crack, or running out of hearts, brings down ${FALL} m more. A right answer on the first try mends one crack.</p><p>Three right in a row adds 5 m to every span until you miss.</p></details>
  <p id="saved">${STORE.note()}</p>
  <p class="fine">For learning and practice. Real design follows the codes in force where you work.</p>`},
 run(){const C=S.cur,n=C.plan.length,dots=`<div class="dots" role="img" aria-label="Question ${C.i+1} of ${n}">${C.plan.map((_,i)=>`<i class="${C.log[i]?(C.log[i].mark[0]==='n'?'g':C.log[i].mark):i===C.i?'now':''}"></i>`).join('')}</div>`;

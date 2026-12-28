@@ -24,22 +24,23 @@ const link=()=>STORE.connect(d=>{if(d&&d.v===1&&d.n>S.n){const{cur,end}=S;load({
 STORE.onchange(()=>{const e=$('#saved');if(e)e.textContent=STORE.note()});
 
 // ---------- building a trip ----------
-// Choose a question for a topic and level: not yet used on this trip, and on free trips the one seen longest ago.
-function make(topic,tier,k,used,free){let c=B.list.filter(q=>q.topic===topic&&q.tier===tier&&!used.includes(q.id));if(!c.length)return null;
+// Shared sets pick with make(), so a code always gives the same questions. All other trips use HB.deal, which knows what was seen.
+function fit(topic,tier,used){let c=B.list.filter(q=>q.topic===topic&&q.tier===tier&&!used.includes(q.id));
  // Two questions about the same country should not meet on one trip.
- const land=x=>x.replace(/^(map|cap|flag)-/,''),u=used.map(land),d=c.filter(q=>!u.includes(land(q.id)));if(d.length)c=d;
- if(free){const age=q=>S.seen.lastIndexOf(q.id),lo=Math.min(...c.map(age));c=c.filter(q=>age(q)===lo)}
- const e=k.pick(c),{opts,...q}=e.make(k);return{id:e.id,topic,tier,...q,opts:k.mix(opts),ok:opts[0]}}
+ const land=x=>x.replace(/^(map|cap|flag)-/,''),u=used.map(land),d=c.filter(q=>!u.includes(land(q.id)));return d.length?d:c}
+const make=(topic,tier,k,used)=>{const c=fit(topic,tier,used);return c.length?build(k.pick(c),k):null};
+function build(e,k){const{topic,tier}=e,{opts,...q}=e.make(k);return{id:e.id,topic,tier,...q,opts:k.mix(opts),ok:opts[0]}}
 // isQuiz: a topic question, not a special round. nth: how many of them came before this one. stock: how many the bank has of each difficulty.
 const isQuiz=p=>typeof p==='string',nth=C=>C.plan.slice(0,C.i).filter(isQuiz).length,stock=t=>[1,2,3].map(n=>B.list.filter(q=>q.topic===t&&q.tier===n).length);
-function start(kind,topic,code,guest){const D=kind==='duel'&&HB.read(code);const seed=kind==='daily'?day()+'|travel':D?D.code:String(Math.random()),k=kit(seeded(seed));let plan;
+function start(kind,topic,code,guest){const D=kind==='duel'&&HB.read(code);const seed=kind==='daily'?HB.daily(day()+'|travel'):D?D.code:String(Math.random()),k=kit(seeded(seed));let plan;
  if(kind==='topic')plan=Array(5).fill(topic);
  else if(kind==='fix'||kind==='back')plan=(kind==='back'?HB.due():HB.toFix()).slice(0,7).map(q=>({q}));
- else{const t=k.mix(Object.keys(B.topics)),[a,b]=k.mix(B.names.map((_,i)=>i));plan=[t[0],t[1],{name:a},t[2],t[3],{name:b},t[4]]}
+ else{const t=k.mix(Object.keys(B.topics)),[a,b]=D?k.mix(B.names.map((_,i)=>i)):HB.rare(B.names.map((_,i)=>'n'+i),k,2).map(x=>+x.slice(1));plan=[t[0],t[1],{name:a},t[2],t[3],{name:b},t[4]]}
  S.cur={kind,...(D&&{code:D.code,guest:!!guest,first:guest&&guest.first}),topic:topic||null,seed,plan,mix:LV.mix(D?D.passes:S.lv.main,k,topic&&stock(topic)),i:0,depth:0,combo:0,log:[],used:[]};if(kind==='daily')S.cur.day=day();slot();view='dig';Scene.jump(0);Scene.mood('idle');save();render()}
 function slot(){const C=S.cur,p=C.plan[C.i],k=kit(seeded(C.seed+'#'+C.i));typed='';msg='';C.tries=0;C.out=[];C.res=null;HP.ask(C);C.boss=C.solo=false;C.loss=0;C.q=null;C.nm=null;C.said='';
  if(p.q){C.q=p.q;C.step='ask'}else if(p.name!==undefined){C.nm={i:p.name};C.step='ask'}
- else{C.q=LV.deal(C,nth(C),x=>make(p,x,k,C.used,!HB.fixed(C)));C.step='ask'}}
+ else{C.q=HB.fixed(C)?LV.deal(C,nth(C),x=>make(p,x,k,C.used)):HB.deal(C,k,{tiers:LV.tiers(C,nth(C)),topics:C.topic?[p]:[p,...Object.keys(B.topics).filter(t=>t!==p)],list:(t,x)=>fit(t,x,C.used).map(q=>q.id),build:id=>build(B.list.find(q=>q.id===id),k)});C.step='ask'}
+ HB.saw(C,C.nm?'n'+C.nm.i:C.q.id)}
 
 // ---------- answering ----------
 // A wrong answer takes away LOSS, but never more than the player has.
@@ -53,7 +54,7 @@ function nameIt(v){const C=S.cur,d=B.names[C.nm.i],t=v.trim();if(!t){msg='Type a
  C.tries++;if(m.tier){C.said=m.n;return finish(KM[m.tier],'n'+m.tier)}
  typed='';msg=m.say||`I don’t know a country called “${esc(t)}”.`;if(C.tries>=3){HP.hurt(C);return finish(0,'b')}wobble(C);save();render()}
 async function finish(m,mark){const C=S.cur,T=C.guest?structuredClone(S):S,q=C.q,first=mark==='g'||mark[0]==='n';C.combo=first?C.combo+1:0;const bonus=C.combo>=3?BONUS:0;m=HB.worth(C,m);C.res={m,bonus,mark,lv:mark==='b'||C.guest?null:HP.win(C,LV.win(S.lv))};C.step='done';C.log.push({mark,t:q?q.topic:'name',q:mark==='b'&&q?q:null});if(mark==='b')slip(C);C.depth+=m+bonus;T.n++;
- if(q){const s=T.stats[q.topic]=T.stats[q.topic]||[0,0];s[0]++;if(mark==='g')s[1]++;C.used.push(q.id);T.seen=T.seen.filter(x=>x!==q.id).concat(q.id).slice(-260);
+ if(q){const s=T.stats[q.topic]=T.stats[q.topic]||[0,0];s[0]++;if(mark==='g')s[1]++;C.used.push(q.id);
   T.miss=T.miss.filter(x=>x.id!==q.id);if(mark!=='g')T.miss=T.miss.concat(q).slice(-20)}
  HB.note(C,q,mark,{reach:reach(C.depth),best:S.best,was:C.depth-m-bonus,now:C.depth});
  save();if(m){busy=true;Snd.fly();render();await Scene.go(C.depth,hud);busy=false;if(S.cur!==C)return;Snd.good();if(C.res.lv?.up||C.res.find||C.res.goal)setTimeout(Snd.good,300)}else{Snd.bad();Scene.mood('dizzy');if(C.dead)Scene.land()}render();$('#next')?.focus({preventScroll:true})}
@@ -112,13 +113,13 @@ home(){const C=S.cur,fix=HB.toFix(),b=S.best,done=S.daily[day()];Scene.best(b);
  return`${HB.today('main','Answer travel questions to fly Gok around the world.')}
  ${LV.card(S.lv.main,HP.line())}
  ${C?`<button class="big" data-a="resume">Continue your trip<small>Question ${C.i+1} of ${C.plan.length}, ${km(C.depth)} flown</small></button>`:''}
- <button class="big ${C?'alt':''}" data-a="daily">Today’s trip<small>${done!==undefined?`You flew ${km(done)}. Play again for practice`:'7 questions, new every day'}</small></button>
+ <button class="big ${C?'alt':''}" data-a="daily">Today’s trip<small>${done!==undefined?`You flew ${km(done)}. Play again with new questions`:'7 questions, new every day'}</small></button>
  ${HB.back()}
  <button class="big alt" data-a="free">Unlimited trips<small>${b?`Your best is ${km(b)}`:'New questions every time'}</small></button>
  ${fix.length?`<button class="big alt" data-a="fix">Second chance trip<small>${fix.length} question${fix.length>1?'s':''} to get right this time</small></button>`:''}
  <div class="row"><button class="flat" data-a="topics">Topics and progress</button><button class="flat" data-a="finds">My stamps ${S.finds.length}/${STAMPS.length}</button></div>
  <button class="flat wide" data-a="duel">Challenge a friend or parent</button>
- <details><summary>How to play</summary>${LV.how}${HP.how}${HB.how}<p>Harder questions fly further: easy 2,000 km, medium 4,000 km, hard 7,000 km. Every wrong answer takes away 1,000 km.</p><p>If you miss, you get a hint and a second try for half the distance.</p><p>In a “Name a country” round there are many right answers. Rarer answers fly further. We chose the ratings, they do not come from other players. You only lose points there if all three tries miss.</p><p>Three right in a row adds 1,000 km to every flight until you miss. The route is 35,400 km, about the real distance between the stops.</p><p class="fine">Maps: Natural Earth. Flags: flag-icons. Small icons: Microsoft Fluent Emoji.</p></details>
+ ${GokScores.link()}<details><summary>How to play</summary>${LV.how}${HP.how}${HB.how}<p>Harder questions fly further: easy 2,000 km, medium 4,000 km, hard 7,000 km. Every wrong answer takes away 1,000 km.</p><p>If you miss, you get a hint and a second try for half the distance.</p><p>In a “Name a country” round there are many right answers. Rarer answers fly further. We chose the ratings, they do not come from other players. You only lose points there if all three tries miss.</p><p>Three right in a row adds 1,000 km to every flight until you miss. The route is 35,400 km, about the real distance between the stops.</p><p class="fine">Maps: Natural Earth. Flags: flag-icons. Small icons: Microsoft Fluent Emoji.</p></details>
  <p id="saved">${STORE.note()}</p>`},
 dig(){const C=S.cur,n=C.plan.length,dots=`<div class="dots" role="img" aria-label="Question ${C.i+1} of ${n}">${C.plan.map((_,i)=>`<i class="${C.log[i]?(C.log[i].mark[0]==='n'?'g':C.log[i].mark):i===C.i?'now':''}"></i>`).join('')}</div>`;
  const streak=C.step==='ask'&&!C.tries&&C.combo>=2?`<p class="fine">${C.combo} in a row! The next right answer flies ${BONUS.toLocaleString('en')} km extra.</p>`:'';

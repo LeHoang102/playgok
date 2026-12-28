@@ -29,7 +29,9 @@ globalThis.GokLevel={
   const fill=top=>{const s=[0,...stock],take=(t,up)=>{const x=near(t,up).find(x=>s[x]>0)||t;s[x]--;return x},h=take(top,true);return{t:[...row.map(x=>take(x)),h],solo}};
   const r=fill(top);return !solo&&top<3&&r.t.slice(0,4).some(x=>x>=r.t[4])?fill(3):r},
  // Pick topic question number n of run C. make(tier) builds one, or returns null if there are none left.
- deal(C,n,make){const i=n%5;C.boss=i===4;C.solo=C.boss&&C.mix.solo;for(const t of near(C.mix.t[i],C.boss)){const q=make(t);if(q!=null)return q}return null},
+ // tiers: only the difficulties to try, best first.
+ tiers(C,n){const i=n%5;C.boss=i===4;C.solo=C.boss&&C.mix.solo;return near(C.mix.t[i],C.boss)},
+ deal(C,n,make){for(const t of this.tiers(C,n)){const q=make(t);if(q!=null)return q}return null},
  tries:C=>C.solo?1:2,
  // Take points away for a wrong answer, never below 0. key: where run C keeps its points.
  lose(C,key,n){C.loss=Math.min(C[key],n);C[key]-=C.loss;C.lost=(C.lost||0)+C.loss;return C.loss},

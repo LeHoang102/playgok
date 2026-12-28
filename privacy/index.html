@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#4fc0dc">
 <title>Privacy | Games of Knowledge</title>
-<meta name="description" content="What playgok.com stores: game progress in your own browser, with no accounts, ads or tracking.">
+<meta name="description" content="What playgok.com keeps: game progress in your own browser, and a nickname and scores only if you join the scoreboard.">
 <link rel="canonical" href="https://playgok.com/privacy/">
 <meta property="og:title" content="Privacy | Games of Knowledge">
-<meta property="og:description" content="What playgok.com stores: game progress in your own browser, with no accounts, ads or tracking.">
+<meta property="og:description" content="What playgok.com keeps: game progress in your own browser, and a nickname and scores only if you join the scoreboard.">
 <meta property="og:url" content="https://playgok.com/privacy/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Games of Knowledge">
@@ -16,20 +16,28 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="../img/icon.png">
 <link rel="apple-touch-icon" href="../img/icon.png">
+<link rel="manifest" href="/app/gok.webmanifest">
+<meta name="apple-mobile-web-app-title" content="GOK">
 <link rel="stylesheet" href="../fonts/fonts.css">
+<link rel="stylesheet" href="../phone.css">
 <link rel="stylesheet" href="../home.css">
+<link rel="stylesheet" href="../scores.css">
 </head>
 <body class="text">
 <main>
 <a class="back" href="../"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.500 5L7.500 12l7 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>All games</a>
 <h1>Privacy</h1>
-<p>You can play without giving us your name, email or any other details. The site has no accounts, ads, analytics or cookies.</p>
+<p>You can play every game without giving us any details. There are no ads, no analytics and no passwords. We only keep something about you if you join the scoreboard or email us.</p>
 <h2>What stays on your device</h2>
-<p>Each game saves progress in your browser’s local storage: things like your level, streak, scores, missed questions, finds and sound setting. It is not sent to us, and we can’t see it.</p>
-<p>To delete it, clear the data for playgok.com in your browser settings. This resets your progress in every game.</p>
-<h2>What our host collects</h2>
-<p>The site is hosted on GitHub Pages. GitHub logs visitors’ IP addresses for security purposes. Its <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">privacy statement</a> explains how it handles them.</p>
-<p>Fonts, pictures and sounds come from this site, so playing doesn’t contact any other company.</p>
+<p>Your browser keeps your progress: things like your levels, streaks, scores, missed questions, questions you have seen and sound setting. To delete it, clear the data for playgok.com in your browser settings.</p>
+<p>On iPhone and iPad, a small copy of your levels, scores and seen questions is also kept in cookies for up to 7 days. If you have joined the scoreboard, the copy can include your nickname and player key. It lets the home screen app carry on from where you were. The cookies are only sent when the app’s start page, playgok.com/app/, is opened, and we don’t use them to track you.</p>
+<h2 id="scoreboard">If you join the scoreboard</h2>
+<p>Joining is your choice. You make up a nickname, and <b>everyone can see it with your best scores</b>. Don’t use your real name. If you are under 13, ask a parent first.</p>
+<p>The scoreboard service keeps your nickname, your best scores, a scrambled copy of a random player key, and the times you joined, last changed your nickname and set your scores. It doesn’t ask for your name, email or age.</p>
+<p>To delete all of this, open Settings on the home page and tap <b>Leave the scoreboard</b>. If you send no scores for 300 days, it is deleted for you. If we remove a nickname for being unsuitable, we keep that word on a list so that nobody can use it again.</p>
+<h2>Companies that run the site</h2>
+<p>The site is on GitHub Pages. GitHub logs visitors’ IP addresses for security, as its <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">privacy statement</a> explains.</p>
+<p>The scoreboard runs on Cloudflare. Your browser contacts it when you finish a daily or new round or open the Scores page, even if you haven’t joined, to fetch the list. Cloudflare handles your IP address to deliver it, as its <a href="https://www.cloudflare.com/privacypolicy/">privacy policy</a> explains. We use the address for a moment to limit repeated requests, and don’t store it.</p>
 <h2>Sharing</h2>
 <p>Share buttons open your device’s own share menu or copy a link. Copied scores and question set codes go only where you paste them.</p>
 <h2>If you email us</h2>
@@ -39,5 +47,6 @@
 </main>
 <script src="../home.js"></script>
 <script src="../site.js"></script>
+<script src="../phone.js"></script>
 </body>
 </html>

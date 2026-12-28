@@ -24,22 +24,24 @@ STORE.onchange(()=>{const e=$('#saved');if(e)e.textContent=STORE.note()});
 
 // ---------- building questions ----------
 // A maker with no arguments is a fixed question, so it is asked only once in a run.
-function make(topic,tier,k,used,free){const id=i=>'q'+i,L=BANK.list;let c=L.map((q,i)=>i).filter(i=>L[i][0]===topic&&L[i][1]===tier);const un=c.filter(i=>!used.includes(id(i)));c=un.length?un:c.filter(i=>L[i][2].length);if(!c.length)return null;
- if(free){const age=i=>S.seen.lastIndexOf(id(i)),lo=Math.min(...c.map(age));c=c.filter(i=>age(i)===lo)}const i=k.pick(c),{svg,opts,...q}=L[i][2](k);return{id:id(i),topic,tier,pic:svg,...q,...(opts?{opts:k.mix(opts),ok:opts[0]}:{})}}
-function fault(k,used){const F=BANK.faults,un=F.map((_,i)=>i).filter(i=>!used.includes('f'+i)),i=k.pick(un.length?un:F.map((_,i)=>i)),{svg,ids,...q}=F[i](k);return{id:'f'+i,topic:'fault',tier:4,pic:svg,opts:ids,...q}}
+// Shared sets pick with make(), so a code always gives the same questions. All other runs use HB.deal, which knows what was seen.
+function make(topic,tier,k,used){const id=i=>'q'+i,L=BANK.list;let c=L.map((q,i)=>i).filter(i=>L[i][0]===topic&&L[i][1]===tier);const un=c.filter(i=>!used.includes(id(i)));c=un.length?un:c.filter(i=>L[i][2].length);if(!c.length)return null;return build(k.pick(c),k)}
+function build(i,k){const[topic,tier,f]=BANK.list[i],{svg,opts,...q}=f(k);return{id:'q'+i,topic,tier,pic:svg,...q,...(opts?{opts:k.mix(opts),ok:opts[0]}:{})}}
+function fault(k,used,free){const F=BANK.faults,all=F.map((_,i)=>i),un=all.filter(i=>!used.includes('f'+i)),l=un.length?un:all,i=free?+HB.rare(l.map(i=>'f'+i),k)[0].slice(1):k.pick(l),{svg,ids,...q}=F[i](k);return{id:'f'+i,topic:'fault',tier:4,pic:svg,opts:ids,...q}}
 
 // isQuiz: a topic question, not a special round. nth: how many of them came before this one. stock: how many the bank has of each difficulty.
 // Generated questions can repeat with new numbers, so they count nine times.
 const isQuiz=p=>typeof p==='string'&&p!=='fault',nth=C=>C.plan.slice(0,C.i).filter(isQuiz).length,stock=t=>[1,2,3].map(n=>BANK.list.filter(q=>q[0]===t&&q[1]===n).length*9);
-function start(kind,topic,code,guest){const D=kind==='duel'&&HB.read(code);if(D)S.sub=Object.keys(SUB)[D.v]||'mix';const sub=S.sub,seed=kind==='daily'?`${day()}|${sub}`:D?D.code:String(Math.random()),k=kit(seeded(seed));let plan;
+function start(kind,topic,code,guest){const D=kind==='duel'&&HB.read(code);if(D)S.sub=Object.keys(SUB)[D.v]||'mix';const sub=S.sub,seed=kind==='daily'?HB.daily(`${day()}|${sub}`):D?D.code:String(Math.random()),k=kit(seeded(seed));let plan;
  if(kind==='topic')plan=Array(5).fill(topic);
  else if(kind==='fix'||kind==='back')plan=(kind==='back'?HB.due():HB.toFix()).slice(0,7).map(q=>({q}));
  else{const a=k.mix(BANK.sets.core),b=k.mix(BANK.sets.power),p=sub==='mix'?[a[0],b[0],a[1],b[1],a[2]]:sub==='core'?a:b;plan=[p[0],p[1],'fault',p[2],p[3],'fault',p[4]]}
  S.cur={kind,...(D&&{code:D.code,guest:!!guest,first:guest&&guest.first}),sub:kind==='fix'||kind==='back'?'fix':sub,topic,seed,plan,mix:LV.mix(D?D.passes:S.lv.main,k,topic&&stock(topic)),i:0,depth:0,combo:0,log:[],used:[]};if(kind==='daily')S.cur.day=day();slot();view='dig';Scene.jump(0);Scene.mood('idle');save();render()}
 function slot(){const C=S.cur,p=C.plan[C.i],k=kit(seeded(C.seed+'#'+C.i));typed='';msg='';C.tries=0;C.nudge=0;C.out=[];C.res=null;HP.ask(C);C.boss=C.solo=false;C.loss=0;C.q=null;
  if(p.q){C.q=p.q;C.step='ask'}
- else if(p==='fault'){C.q=fault(k,C.used);C.step='ask'}
- else{C.q=LV.deal(C,nth(C),x=>make(p,x,k,C.used,!HB.fixed(C)));C.step='ask'}}
+ else if(p==='fault'){C.q=fault(k,C.used,!HB.fixed(C));C.step='ask'}
+ else{C.q=HB.fixed(C)?LV.deal(C,nth(C),x=>make(p,x,k,C.used)):HB.deal(C,k,{tiers:LV.tiers(C,nth(C)),topics:C.topic?[p]:[p,...(C.sub==='mix'?Object.keys(BANK.topics):BANK.sets[C.sub]).filter(t=>t!==p)],list:(t,x)=>BANK.list.map((_,i)=>i).filter(i=>BANK.list[i][0]===t&&BANK.list[i][1]===x).map(i=>'q'+i),made:id=>BANK.list[id.slice(1)][2].length>0,build:id=>build(+id.slice(1),k)});C.step='ask'}
+ HB.sawQ(C,C.q,C.q.id[0]==='q'&&BANK.list[C.q.id.slice(1)][2].length>0)}
 const topicName=t=>t==='fault'?'Find the fault':BANK.topics[t];
 
 // ---------- answering ----------
@@ -55,7 +57,7 @@ function answer(v){if(busy)return;const C=S.cur;if(!C||C.step!=='ask')return;con
  C.out.push(v);typed='';if(!HP.hurt(C)&&C.tries<LV.tries(C)){slip(C);Snd.bad();Scene.mood('dizzy');setTimeout(()=>{if(S.cur===C&&C.step==='ask')Scene.mood('idle')},1100);save();return render()}
  finish(0,'b')}
 async function finish(m,mark){const C=S.cur,T=C.guest?structuredClone(S):S,q=C.q,first=mark==='g';C.combo=first?C.combo+1:0;const bonus=C.combo>=3?BONUS:0;m=HB.worth(C,m);C.res={m,bonus,mark,lv:mark==='b'||C.guest?null:HP.win(C,LV.win(S.lv))};C.step='done';C.log.push({mark,t:q.topic,q:mark==='b'?q:null});if(mark==='b')slip(C);C.depth+=m+bonus;T.n++;
- if(q){const k=q.topic,s=T.stats[k]=T.stats[k]||[0,0];s[0]++;if(mark==='g')s[1]++;C.used.push(q.id);T.seen=T.seen.filter(x=>x!==q.id).concat(q.id).slice(-150);
+ if(q){const k=q.topic,s=T.stats[k]=T.stats[k]||[0,0];s[0]++;if(mark==='g')s[1]++;C.used.push(q.id);
   const same=x=>x.id===q.id&&x.q===q.q;if(mark==='g')T.miss=T.miss.filter(x=>!same(x));else if(!T.miss.some(same))T.miss=T.miss.concat(q).slice(-20)}
  HB.note(C,q,mark,{reach:reach(C.depth),best:S.best[C.sub]||0,was:C.depth-m-bonus,now:C.depth});
  save();if(m){busy=true;Snd.dig();render();await Scene.go(C.depth,hud);busy=false;if(S.cur!==C)return;Snd.good();if(C.res.lv?.up||C.res.find||C.res.goal)setTimeout(Snd.good,300)}else{Snd.bad();Scene.mood('dizzy')}render();$('#next')?.focus({preventScroll:true})}
@@ -103,13 +105,13 @@ home(){const C=S.cur,fix=HB.toFix(),b=S.best[S.sub],done=S.daily[day()+'|'+S.sub
  <div class="subs" role="group" aria-label="Question set">${Object.entries(SUB).map(([k,v])=>`<button data-a="sub" data-v="${k}" aria-pressed="${S.sub===k}">${v}</button>`).join('')}</div>
  ${LV.card(S.lv.main,HP.line())}
  ${C?`<button class="big" data-a="resume">Continue your shift<small>Question ${C.i+1} of ${C.plan.length}, ${C.depth} MW restored</small></button>`:''}
- <button class="big ${C?'alt':''}" data-a="daily">Today’s shift<small>${done!==undefined?`You restored ${done} MW. Play again for practice`:'7 questions, new every day'}</small></button>
+ <button class="big ${C?'alt':''}" data-a="daily">Today’s shift<small>${done!==undefined?`You restored ${done} MW. Play again with new questions`:'7 questions, new every day'}</small></button>
  ${HB.back()}
  <button class="big alt" data-a="free">Unlimited shift<small>${b?`Your best is ${b} MW`:'New questions and numbers every time'}</small></button>
  ${fix.length?`<button class="big alt" data-a="fix">Repair shift<small>${fix.length} question${fix.length>1?'s':''} to get right this time</small></button>`:''}
  <div class="row"><button class="flat" data-a="topics">Topics and progress</button><button class="flat" data-a="finds">Parts shelf ${S.finds.length}/${FINDS.length}</button></div>
  <button class="flat wide" data-a="duel">Challenge a friend or parent</button>
- <details><summary>How to play</summary>${LV.how}${HP.how}${HB.how}<p>Harder questions restore more power: easy 10 MW, medium 20 MW, hard 35 MW. Every wrong answer takes away 5 MW.</p><p>In “Find the fault”, read the measurements and tap the failed part for 25 MW.</p><p>If you miss, you get a hint and a second try for half the power. Three right in a row adds 5 MW each time until you miss.</p><p>Typed answers within 2% count as right, so three figures are enough. Have a calculator ready.</p></details>
+ ${GokScores.link()}<details><summary>How to play</summary>${LV.how}${HP.how}${HB.how}<p>Harder questions restore more power: easy 10 MW, medium 20 MW, hard 35 MW. Every wrong answer takes away 5 MW.</p><p>In “Find the fault”, read the measurements and tap the failed part for 25 MW.</p><p>If you miss, you get a hint and a second try for half the power. Three right in a row adds 5 MW each time until you miss.</p><p>Typed answers within 2% count as right, so three figures are enough. Have a calculator ready.</p></details>
  <p id="saved">${STORE.note()}</p>
  <p class="soon">Supply values follow Singapore and IEC practice: 230/400 V, 50 Hz. This is for practice only, so check the current code before real work.</p>`},
 dig(){const C=S.cur,n=C.plan.length;const dots=`<div class="dots" role="img" aria-label="Question ${C.i+1} of ${n}">${C.plan.map((_,i)=>`<i class="${C.log[i]?(C.log[i].mark):i===C.i?'now':''}"></i>`).join('')}</div>`;
