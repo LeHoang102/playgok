@@ -25,8 +25,10 @@ STORE.onchange(()=>{const e=$('#saved');if(e)e.textContent=STORE.note()});
 // ---------- building questions ----------
 // A fixed question is known by its drawing, a calculated one by g and its place in the list, a mark-up by drawing and part.
 const L=BANK.list,idOf=i=>i<BANK.fixed?L[i][6]:'g'+(i-BANK.fixed);
-function make(topic,tier,k,used,free){let c=L.map((_,i)=>i).filter(i=>L[i][0]===topic&&L[i][1]===tier&&!used.includes(idOf(i)));if(!c.length)return null;
- if(free){const age=i=>S.seen.lastIndexOf(idOf(i)),lo=Math.min(...c.map(age));c=c.filter(i=>age(i)===lo)}const i=k.pick(c),id=idOf(i);
+// Shared sets pick with make(), so a code always gives the same questions. All other runs use HB.deal, which knows what was seen.
+function make(topic,tier,k,used){let c=L.map((_,i)=>i).filter(i=>L[i][0]===topic&&L[i][1]===tier&&!used.includes(idOf(i)));if(!c.length)return null;
+ return build(k.pick(c),k)}
+function build(i,k){const[topic,tier]=L[i],id=idOf(i);
  if(i<BANK.fixed){const[,,q,o,hint,why,pic]=L[i];return{id,topic,tier,q,pic,opts:k.mix(o),ok:o[0],hint,why}}
  const{svg,opts,...q}=L[i][2](k);return{id,topic,tier,pic:svg,...q,...(opts?{opts:k.mix(opts),ok:opts[0]}:{})}}
 const spotQ=(d,i)=>{const m=PIC.spots[d].m,[, , , ,name,clue]=m[i],ok='ABCDEFG'[i];return{id:'mark-'+d+i,topic:'spot',tier:2,spot:[d,i],q:`Which letter marks the ${name}?`,opts:m.map((_,j)=>'ABCDEFG'[j]),ok,hint:clue+'.',why:`${ok} is the ${name}. ${clue}.`}};
@@ -35,16 +37,17 @@ const topicName=t=>t==='spot'?'Mark up the drawing':BANK.topics[t];
 
 // isQuiz: a topic question, not a special round. nth: how many of them came before this one. stock: how many the bank has of each difficulty.
 const isQuiz=p=>typeof p==='string',nth=C=>C.plan.slice(0,C.i).filter(isQuiz).length,stock=t=>[1,2,3].map(n=>L.filter(q=>q[0]===t&&q[1]===n).length);
-function start(kind,topic,code,guest){const D=kind==='duel'&&HB.read(code);if(D)S.sub=Object.keys(SUB)[D.v]||'mix';const sub=S.sub,seed=kind==='daily'?`${day()}|arch|${sub}`:D?D.code:String(Math.random()),k=kit(seeded(seed));let plan;
+function start(kind,topic,code,guest){const D=kind==='duel'&&HB.read(code);if(D)S.sub=Object.keys(SUB)[D.v]||'mix';const sub=S.sub,seed=kind==='daily'?HB.daily(`${day()}|arch|${sub}`):D?D.code:String(Math.random()),k=kit(seeded(seed));let plan;
  if(kind==='topic')plan=Array(5).fill(topic);
  else if(kind==='fix'||kind==='back')plan=(kind==='back'?HB.due():HB.toFix()).slice(0,7).map(q=>({q}));
  else{const a=k.mix(BANK.sets.design),b=k.mix(BANK.sets.tech),one=sub==='design'?a:b,t=sub==='mix'?[a[0],b[0],a[1],b[1],a[2]]:[...one,k.pick(one.slice(0,3))];
-  let ds=Object.keys(PIC.spots);if(kind!=='daily'&&!D){const age=d=>Math.max(-1,...S.seen.map((x,i)=>x.startsWith('mark-'+d)?i:-1)),lo=Math.min(...ds.map(age));ds=ds.filter(d=>age(d)===lo)}const d=k.pick(ds);
-  plan=[t[0],t[1],{spot:[d,k.int(0,PIC.spots[d].m.length-1)]},t[2],t[3],{name:k.int(0,BANK.names.length-1)},t[4]]}
+  let ds=Object.keys(PIC.spots);const spots=PIC.spots;let d,m;if(D){d=k.pick(ds);m=k.int(0,spots[d].m.length-1)}else{const last=d=>Math.max(...spots[d].m.map((_,i)=>HB.age('mark-'+d+i))),lo=Math.min(...ds.map(last));d=k.pick(ds.filter(d=>last(d)===lo));m=+HB.rare(spots[d].m.map((_,i)=>'mark-'+d+i),k)[0].slice(5+d.length)}
+  plan=[t[0],t[1],{spot:[d,m]},t[2],t[3],{name:D?k.int(0,BANK.names.length-1):+HB.rare(BANK.names.map((_,i)=>'n'+i),k)[0].slice(1)},t[4]]}
  S.cur={kind,...(D&&{code:D.code,guest:!!guest,first:guest&&guest.first}),sub:kind==='fix'||kind==='back'?'fix':sub,topic,seed,plan,mix:LV.mix(D?D.passes:S.lv.main,k,topic&&stock(topic)),i:0,depth:0,combo:0,log:[],used:[]};if(kind==='daily')S.cur.day=day();slot();view='dig';Scene.jump(0);Scene.mood('idle');save();render()}
 function slot(){const C=S.cur,p=C.plan[C.i],k=kit(seeded(C.seed+'#'+C.i));typed='';msg='';C.tries=0;C.out=[];C.res=null;HP.ask(C);C.boss=C.solo=false;C.loss=0;C.q=null;C.nm=null;C.said='';C.step='ask';
  if(p.q)C.q=p.q;else if(p.spot)C.q=spotQ(...p.spot);else if(p.name>=0)C.nm={i:p.name};
- else{C.q=LV.deal(C,nth(C),x=>make(p,x,k,C.used,!HB.fixed(C)));C.step='ask'}}
+ else C.q=HB.fixed(C)?LV.deal(C,nth(C),x=>make(p,x,k,C.used)):HB.deal(C,k,{tiers:LV.tiers(C,nth(C)),topics:C.topic?[p]:[p,...(C.sub==='mix'?Object.keys(BANK.topics):BANK.sets[C.sub]).filter(t=>t!==p)],list:(t,x)=>L.map((_,i)=>i).filter(i=>L[i][0]===t&&L[i][1]===x).map(idOf),made:id=>/^g\d/.test(id),build:id=>build(L.findIndex((_,i)=>idOf(i)===id),k)});
+ C.nm?HB.saw(C,'n'+C.nm.i):HB.sawQ(C,C.q,/^g\d/.test(C.q.id))}
 
 // ---------- answering ----------
 // A wrong answer takes away LOSS, but never more than the player has.
@@ -59,7 +62,7 @@ function nameIt(v){const C=S.cur,d=BANK.names[C.nm.i],t=v.trim();if(!t){msg='Typ
  if(m){C.said=m.name;return finish(M[m.tier],'n'+m.tier)}
  typed='';msg=`“${esc(t)}” is not on Gok’s list. The list is not complete, so it may still be right. Try another one.`;if(C.tries>=3){HP.hurt(C);return finish(0,'b')}wobble(C);save();render()}
 async function finish(m,mark){const C=S.cur,T=C.guest?structuredClone(S):S,q=C.q,first=mark==='g'||mark[0]==='n';C.combo=first?C.combo+1:0;const bonus=C.combo>=3?BONUS:0;m=HB.worth(C,m);C.res={m,bonus,mark,lv:mark==='b'||C.guest?null:HP.win(C,LV.win(S.lv))};C.step='done';C.log.push({mark,q:mark==='b'&&q?q:null});if(mark==='b')slip(C);C.depth+=m+bonus;T.n++;
- if(q){const s=T.stats[q.topic]=T.stats[q.topic]||[0,0];s[0]++;if(mark==='g')s[1]++;C.used.push(q.id);T.seen=T.seen.filter(x=>x!==q.id).concat(q.id).slice(-200);
+ if(q){const s=T.stats[q.topic]=T.stats[q.topic]||[0,0];s[0]++;if(mark==='g')s[1]++;C.used.push(q.id);
   const same=x=>x.id===q.id&&x.q===q.q;if(mark==='g')T.miss=T.miss.filter(x=>!same(x));else if(!T.miss.some(same))T.miss=T.miss.concat(q).slice(-20)}
  HB.note(C,q,mark,{reach:reach(C.depth),best:S.best[C.sub]||0,was:C.depth-m-bonus,now:C.depth});
  save();if(m){busy=true;Snd.dig();render();await Scene.go(C.depth,hud);busy=false;if(S.cur!==C)return;Snd.good();if(C.res.lv?.up||C.res.find||C.res.goal)setTimeout(Snd.good,300)}else{Snd.bad();Scene.mood('dizzy')}render();$('#next')?.focus({preventScroll:true})}
@@ -106,7 +109,7 @@ home(){const C=S.cur,fix=HB.toFix(),b=S.best[S.sub],done=S.daily[day()+'|'+S.sub
  <div class="subs" role="group" aria-label="Subject">${Object.entries(SUB).map(([k,v])=>`<button data-a="sub" data-v="${k}" aria-pressed="${S.sub===k}">${v}</button>`).join('')}</div>
  ${LV.card(S.lv.main,HP.line())}
  ${C?`<button class="big" data-a="resume">Continue your tower<small>Question ${C.i+1} of ${C.plan.length}, ${fl(C.depth)} so far</small></button>`:''}
- <button class="big ${C?'alt':''}" data-a="daily">Today’s tower<small>${done!==undefined?`You built ${fl(done)}. Play again for practice`:'7 questions, new every day'}</small></button>
+ <button class="big ${C?'alt':''}" data-a="daily">Today’s tower<small>${done!==undefined?`You built ${fl(done)}. Play again with new questions`:'7 questions, new every day'}</small></button>
  ${HB.back()}
  <button class="big alt" data-a="free">Unlimited towers<small>${b?`Your best is ${fl(b)}`:'New questions every time'}</small></button>
  ${fix.length?`<button class="big alt" data-a="fix">Snag list<small>${fix.length} question${fix.length>1?'s':''} to put right</small></button>`:''}

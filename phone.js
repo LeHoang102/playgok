@@ -15,11 +15,16 @@ const saves=()=>{const o={};try{for(const k of Object.keys(localStorage))if(/^go
 // ---------- taking the levels along on iPhone and iPad ----------
 // Apple gives the installed app its own empty storage, and copies only cookies when it is added (iOS 17.2 and later).
 // So the levels wait in cookies that only the app's start page, /app/, can see. That page puts them back.
-const DROP=['cur','end','seen','miss','back','daily'],SIZE=3500,MOST=2; // two cookies: a bigger request could be refused by the server
+// Questions already seen go along too, so that they do not come back in the app. If everything is too big, the history gets shorter first,
+// then the scoreboard stays behind. The levels always go first.
+const DROP=['cur','end','miss','back','daily'],SCORES='gok-scores-v1',SIZE=3500,MOST=2; // two cookies: a bigger request could be refused by the server
 const cookie=(i,v,age)=>{document.cookie=`gok${i}=${v};path=/app/;max-age=${age};samesite=lax${location.protocol==='https:'?';secure':''}`};
+const press=async o=>{const buf=await new Response(new Blob([JSON.stringify(o)]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer();
+ return btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=/g,'')};
+const seen=f=>o=>{for(const S of Object.values(o))if(Array.isArray(S.seen))S.seen=f(S.seen)};
+const LESS=[()=>{},seen(l=>l.filter(x=>!String(x).includes('~'))),seen(l=>l.slice(-80)),seen(l=>l.slice(-30)),seen(()=>[]),o=>{delete o[SCORES]}];
 async function pack(){try{const o=saves();if(!Object.keys(o).length||!window.CompressionStream)return;for(const S of Object.values(o))for(const k of DROP)delete S[k];
- const buf=await new Response(new Blob([JSON.stringify(o)]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer();
- const s=btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=/g,'');if(s.length>SIZE*MOST)return;
+ let s='';for(const cut of LESS){cut(o);s=await press(o);if(s.length<=SIZE*MOST)break}if(s.length>SIZE*MOST)return;
  for(let i=0;i<MOST;i++){const v=s.slice(i*SIZE,(i+1)*SIZE);cookie(i,v,v?604800:0)}}catch{}}
 globalThis.GokPhone={inApp,
  // Used by /app/. A game is only replaced by a copy with more answered questions.

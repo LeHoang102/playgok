@@ -3,8 +3,10 @@
 // S.hb    for each player group: {s: days played, last: last day counted, d: day of the count, c: questions that day}
 // S.back  missed questions waiting to return: [{q, due}]
 // S.gold  finds that were found again and turned golden
+// S.seen  what the player was shown, oldest first
+// S.today the last "today's game" that was started
 // S.sets  shared question sets already played: [{c: code, n: first score}]
-globalThis.GokHabit=({id,get,same=(a,b)=>a===b,who=()=>'main',owner=()=>'main',child=false,score,things='finds',luck=1/3})=>{
+globalThis.GokHabit=({id,get,same=(a,b)=>a===b,who=()=>'main',owner=()=>'main',child=false,score,things='finds',luck=1/3,key=q=>q.q+'|'+(q.ok??q.a)})=>{
  const GOAL=10,WAIT=3,ABC='23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
  const day=(o=0)=>{const d=new Date;d.setDate(d.getDate()+o);return`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
  const days=n=>`${n}-day streak`,qs=n=>`${n} question${n===1?'':'s'}`;
@@ -20,9 +22,39 @@ globalThis.GokHabit=({id,get,same=(a,b)=>a===b,who=()=>'main',owner=()=>'main',c
  const back=w=>{const n=due(w).length;return n?`<button class="big alt" data-a="back">Comeback questions<small>${n===1?'1 question you missed is':n+' questions you missed are'} back, for double points</small></button>`:''};
  // A code holds the level (1 to 10), a variant (subject, group), three random letters and a check letter that also depends on the game.
  const check=s=>{let h=0;for(const c of id+s)h=(h*31+c.charCodeAt(0))%9973;return ABC[h%32]};
+
+ // ---------- questions already seen ----------
+ // S.seen lists what the player was shown, oldest first: the id of a question or special round, and id~xyz for one version
+ // of a question that is made with new numbers or pictures. A question counts as soon as it is on the screen.
+ const VERSIONS=300,NEAR=20; // versions remembered; how many places back a question maker may not come from
+ const age=i=>get().seen.lastIndexOf(i),oldest=l=>{const a=Math.min(...l.map(age));return l.filter(i=>age(i)===a)};
+ const mark3=s=>{let h=7;for(let i=0;i<s.length;i++)h=Math.imul(h,31)+s.charCodeAt(i)|0;return((h>>>0)%46656).toString(36)};
+ const version=q=>q.id+'~'+mark3(key(q));
  return{
   GOAL,done,rest,mark,due,back,
-  fixed:C=>C.kind==='daily'||C.kind==='duel', // the same questions for everyone
+  // The same questions for both players of a shared set.
+  fixed:C=>C.kind==='duel',
+  // Today's game is the same all day the first time. Playing it again makes a new one.
+  daily(s){const S=get();if(S.today===s)return String(Math.random());S.today=s;return s},
+  // Remember what is on the screen now.
+  saw(C,...ids){C.ids=(C.ids||[]).concat(ids);if(C.guest)return;const S=get();let over=0;S.seen=S.seen.filter(x=>!ids.includes(x)).concat(ids);
+   over=S.seen.filter(x=>typeof x==='string'&&x.includes('~')).length-VERSIONS;if(over>0)S.seen=S.seen.filter(x=>!(typeof x==='string'&&x.includes('~')&&over-->0))},
+  sawQ(C,q,made){this.saw(C,q.id,...(made?[version(q)]:[]))},
+  age,oldest,
+  // Special rounds: n of the ids seen longest ago, in random order.
+  rare(ids,k,n=1){return k.mix(ids).sort((a,b)=>age(a)-age(b)).slice(0,n)},
+  // Choose a question. tiers: difficulties, best first. topics: the topic, then others that may stand in for it.
+  // list(topic, tier) gives ids, made(id) is true for questions made with new numbers, build(id) makes the question.
+  // A new question comes first, then a new version of a made one, at most one difficulty harder than wanted, and only then the question seen longest ago.
+  deal(C,k,{tiers,topics:[own,...rest],list,made=()=>false,build}){
+   const near=tiers.filter(t=>t-tiers[0]<2),all=[own,...k.mix(rest)],ran=C.ids||[],recent=get().seen.slice(-NEAR);
+   const ids=(ts,xs)=>xs.map(x=>ts.map(t=>list(t,x).filter(i=>!ran.includes(i)))),first=ls=>ls.flat().find(l=>l.length);
+   const unseen=ls=>{const l=first(ls.map(r=>r.map(l=>l.filter(i=>age(i)<0))));return l&&build(k.pick(l))};
+   const again=l=>{for(const i of l.filter(i=>made(i)&&!recent.includes(i)).sort((a,b)=>age(a)-age(b)))for(let n=0;n<12;n++){const q=build(i);if(age(version(q))<0)return q}};
+   const want=ids(all,[tiers[0]]),more=ids(all,near.slice(1));
+   return unseen(want)??again(want[0][0])??unseen(more)??again(want[0].slice(1).flat())??again(more.flat(2))??(()=>{
+    let l=[...want,...more].flat(2);if(!l.length)l=all.flatMap(t=>tiers.flatMap(x=>list(t,x)).filter(i=>!ran.includes(i)));if(!l.length)l=all.flatMap(t=>tiers.flatMap(x=>list(t,x)));
+    l=oldest(l);const i=k.pick(l);let q=build(i);for(let n=0;made(i)&&n<12&&age(version(q))>=0;n++)q=build(i);return q})()},
   isBack:C=>C.kind==='back',
   // Missed questions that are not waiting on the comeback button.
   toFix(w='main'){const d=due(w);return get().miss.filter(q=>who(q)===w&&!d.some(x=>same(x,q)))},
@@ -67,6 +99,6 @@ globalThis.GokHabit=({id,get,same=(a,b)=>a===b,who=()=>'main',owner=()=>'main',c
   tail:e=>(e.code?`\nPlay the same questions with code ${e.code}`:'')+'\nhttps://playgok.com/travel/',
   gold:i=>st().gold.includes(i)?' hbgold':'',
   goldLine:()=>`Surprises can turn up while you play. One you already have turns golden.${st().gold.length?` Golden so far: ${st().gold.length}.`:''}`,
-  how:`<p>The daily goal is ${GOAL} questions. A day counts for your streak when you reach the goal or finish today’s game. If you miss a day, the streak waits for you.</p><p>A question you miss comes back after ${WAIT} days for double points. Get it right first time then, and it is done.</p><p>Surprise ${things} can turn up when you get a harder question or a comeback question right first time, or three in a row.${child?' They stop once you reach the daily goal, so you miss nothing by resting.':''}</p>`};
+  how:`<p>Gok remembers the questions you have seen and brings you new ones first.</p><p>The daily goal is ${GOAL} questions. A day counts for your streak when you reach the goal or finish today’s game. If you miss a day, the streak waits for you.</p><p>A question you miss comes back after ${WAIT} days for double points. Get it right first time then, and it is done.</p><p>Surprise ${things} can turn up when you get a harder question or a comeback question right first time, or three in a row.${child?' They stop once you reach the daily goal, so you miss nothing by resting.':''}</p>`};
 };
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='code'){e.preventDefault();document.querySelector('#codego').click()}});

@@ -34,24 +34,28 @@ function circuit(k){const bulb=(x,y,t)=>`<circle cx="${x}" cy="${y}" r="13" clas
 const sciPic=(i,s='sci')=>{const x=BANK[s].list[i][6];return(x?.circuit?'':GOK_PIC.row(BANK[s].pics[i]))+table(x)};
 // Questions saved before pictures were added get one now.
 const redraw=q=>{if(!q||!q.id||/<svg/.test(q.pic))return q;const i=+q.id.slice(q.sub.length);if(q.sub==='sci')return{...q,pic:sciPic(i)};const{svg,opts,...z}=BANK.math.list[i][2](kit(Math.random));return{...q,...z,pic:svg,...(opts?{opts:kit(Math.random).mix(opts),ok:opts[0]}:{})}};
-function make(sub,topic,tier,k,used,free){const B=BANK[sub],id=i=>sub+i;let c=B.list.map((q,i)=>i).filter(i=>B.list[i][0]===topic&&B.list[i][1]===tier),i;
- if(!isMath(sub)){c=c.filter(i=>!used.includes(id(i)));if(!c.length)return null;if(free){const age=i=>S.seen.lastIndexOf(id(i)),lo=Math.min(...c.map(age));c=c.filter(i=>age(i)===lo)}i=k.pick(c);const[,,q,o,hint,why,x]=B.list[i];return{id:id(i),sub,topic,tier,q,pic:sciPic(i,sub),opts:k.mix(o),ok:o[0],hint,why}}
- const un=c.filter(i=>!used.includes(id(i)));i=k.pick(un.length?un:c);const{svg,opts,...q}=B.list[i][2](k);return{id:id(i),sub,topic,tier,pic:svg||'',...q,...(opts?{opts:k.mix(opts),ok:opts[0]}:{})}}
+// Shared sets pick with make(), so a code always gives the same questions. All other runs use HB.deal, which knows what was seen.
+function make(sub,topic,tier,k,used){const B=BANK[sub],id=i=>sub+i;let c=B.list.map((q,i)=>i).filter(i=>B.list[i][0]===topic&&B.list[i][1]===tier);
+ if(!isMath(sub)){c=c.filter(i=>!used.includes(id(i)));return c.length?build(sub,k.pick(c),k):null}
+ const un=c.filter(i=>!used.includes(id(i)));return build(sub,k.pick(un.length?un:c),k)}
+function build(sub,i,k){const r=BANK[sub].list[i],[topic,tier]=r,id=sub+i;if(!isMath(sub)){const[,,q,o,hint,why]=r;return{id,sub,topic,tier,q,pic:sciPic(i,sub),opts:k.mix(o),ok:o[0],hint,why}}
+ const{svg,opts,...q}=r[2](k);return{id,sub,topic,tier,pic:svg||'',...q,...(opts?{opts:k.mix(opts),ok:opts[0]}:{})}}
 
 // isQuiz: a topic question, not a special round. nth: how many of them came before this one. stock: how many the bank has of each difficulty.
 // Generated questions can repeat with new numbers, so they count nine times.
 const isQuiz=p=>typeof p==='string',nth=C=>C.plan.slice(0,C.i).filter(isQuiz).length,stock=t=>{const[s,x]=t.split('.');return[1,2,3].map(n=>BANK[s].list.filter(q=>q[0]===x&&q[1]===n).length*(isMath(s)?9:1))};
-function start(kind,topic,code,guest){const D=kind==='duel'&&HB.read(code);if(D){S.group=D.v>2?'p4':'p56';S.sub=Object.keys(SUB)[D.v%3]||'math'}const p=D?D.passes:passes();const g=S.group,sub=topic?topic.split('.')[0]:S.sub,ms=key('math'),ss=key('sci'),seed=kind==='daily'?`${day()}|${key(sub)}`:D?D.code:String(Math.random()),k=kit(seeded(seed));let plan;
+function start(kind,topic,code,guest){const D=kind==='duel'&&HB.read(code);if(D){S.group=D.v>2?'p4':'p56';S.sub=Object.keys(SUB)[D.v%3]||'math'}const p=D?D.passes:passes();const g=S.group,sub=topic?topic.split('.')[0]:S.sub,ms=key('math'),ss=key('sci'),seed=kind==='daily'?HB.daily(`${day()}|${key(sub)}`):D?D.code:String(Math.random()),k=kit(seeded(seed));let plan;
  if(kind==='topic')plan=Array(5).fill(topic);
  else if(kind==='fix'||kind==='back')plan=(kind==='back'?HB.due(lvl()):HB.toFix(lvl())).slice(0,7).map(q=>({q}));
  else{const ts=s=>k.mix(Object.keys(BANK[s].topics)).map(t=>s+'.'+t),a=ts(ms),b=ts(ss),pk=sub==='mix'?[a[0],b[0],a[1],b[1],a[2]]:(sub==='math'?a:b).slice(0,5);// The younger group meets a "name one" round only when its difficulty is open.
-  const top=LV.stage(p),nm=s=>{const c=BANK[s].names.map((_,i)=>i).filter(i=>(BANK[s].names[i].lvl||1)<=top);return{name:[s,k.pick(c)]}};
-  let n1=nm(sub==='sci'?ss:ms),n2;do n2=nm(sub==='math'?ms:ss);while(n2.name+''===n1.name+'');plan=[pk[0],pk[1],n1,pk[2],pk[3],n2,pk[4]]}
+  const top=LV.stage(p),nm=s=>{const c=BANK[s].names.map((_,i)=>i).filter(i=>(BANK[s].names[i].lvl||1)<=top);return{name:[s,D?k.pick(c):k.pick(HB.oldest(c.map(i=>'n'+s+i)).map(x=>+x.slice(1+s.length)))]}};
+  let n1=nm(sub==='sci'?ss:ms),n2;do n2=nm(sub==='math'?ms:ss);while(n2.name+''===n1.name+''&&D);if(n2.name+''===n1.name+''){const s=n1.name[0],l=BANK[s].names.map((_,i)=>i).filter(i=>(BANK[s].names[i].lvl||1)<=top&&i!==n1.name[1]);n2={name:[s,+HB.rare(l.map(i=>'n'+s+i),k)[0].slice(1+s.length)]}}plan=[pk[0],pk[1],n1,pk[2],pk[3],n2,pk[4]]}
  S.cur={kind,...(D&&{code:D.code,guest:!!guest,first:guest&&guest.first}),group:g,sub:kind==='fix'||kind==='back'?'fix':sub,topic,seed,plan,mix:LV.mix(p,k,topic&&stock(topic)),i:0,depth:0,combo:0,log:[],used:[]};if(kind==='daily')S.cur.day=day();slot();view='dig';Scene.jump(0);Scene.mood('idle');save();render()}
 function slot(){const C=S.cur,p=C.plan[C.i],k=kit(seeded(C.seed+'#'+C.i));typed='';msg='';C.tries=0;C.out=[];C.res=null;HP.ask(C);C.boss=C.solo=false;C.loss=0;C.q=null;C.nm=null;
  if(p.q){C.q=p.q;C.step='ask'}
  else if(p.name){const[s,i]=p.name,d=BANK[s].names[i];C.nm={s,i,p:d.make?d.make(k):null};C.step='ask'}
- else{const[s,t]=p.split('.');C.q=LV.deal(C,nth(C),x=>make(s,t,x,k,C.used,!HB.fixed(C)));C.step='ask'}}
+ else{const[s,t]=p.split('.');C.q=HB.fixed(C)?LV.deal(C,nth(C),x=>make(s,t,x,k,C.used)):HB.deal(C,k,{tiers:LV.tiers(C,nth(C)),topics:C.topic?[t]:[t,...Object.keys(BANK[s].topics).filter(x=>x!==t)],list:(t,x)=>BANK[s].list.map((_,i)=>i).filter(i=>BANK[s].list[i][0]===t&&BANK[s].list[i][1]===x).map(i=>s+i),made:()=>isMath(s),build:id=>build(s,+id.slice(s.length),k)});C.step='ask'}
+ C.nm?HB.saw(C,'n'+C.nm.s+C.nm.i):HB.sawQ(C,C.q,isMath(C.q.sub))}
 const topicName=t=>{const[s,x]=t.split('.');return BANK[s].topics[x]};
 
 // ---------- answering ----------
@@ -72,7 +76,7 @@ function nameIt(v){const C=S.cur,{s,i,p}=C.nm,d=BANK[s].names[i],t=v.trim();if(!
  C.tries++;if(tier){C.said=t;return finish(M[tier],['','n1','n2','n3'][tier])}
  typed='';C.said='';msg=say;if(C.tries>=3){HP.hurt(C);return finish(0,'b')}Snd.bad();Scene.mood('dizzy');setTimeout(()=>{if(S.cur===C&&C.step==='ask')Scene.mood('idle')},1100);save();render()}
 async function finish(m,mark){const C=S.cur,T=C.guest?structuredClone(S):S,q=C.q,first=mark==='g'||mark[0]==='n';C.combo=first?C.combo+1:0;const bonus=C.combo>=3?BONUS:0;m=HB.worth(C,m);C.res={m,bonus,mark,lv:mark==='b'||C.guest?null:HP.win(C,LV.win(S.lv,GROUP[C.group||'p56'].lv))};C.step='done';C.log.push({mark,t:q?q.sub+'.'+q.topic:'name',q:mark==='b'&&q?q:null});if(mark==='b')slip(C);C.depth+=m+bonus;T.n++;
- if(q){const k=q.sub+'.'+q.topic,s=T.stats[k]=T.stats[k]||[0,0];s[0]++;if(mark==='g')s[1]++;C.used.push(q.id);T.seen=T.seen.filter(x=>x!==q.id).concat(q.id).slice(-150);
+ if(q){const k=q.sub+'.'+q.topic,s=T.stats[k]=T.stats[k]||[0,0];s[0]++;if(mark==='g')s[1]++;C.used.push(q.id);
   const same=x=>x.id===q.id&&x.q===q.q;if(mark==='g')T.miss=T.miss.filter(x=>!same(x));else if(!T.miss.some(same))T.miss=T.miss.filter(x=>!inGroup(x,C.group||'p56')).concat(T.miss.filter(x=>inGroup(x,C.group||'p56')).concat(q).slice(-20))}
  HB.note(C,q,mark,{w:C.group==='p4'?'p4':'main',reach:reach(C.depth),best:S.best[key(C.sub,C.group||'p56')]||0,was:C.depth-m-bonus,now:C.depth});
  save();if(m){busy=true;Snd.dig();render();await Scene.go(C.depth,hud);busy=false;if(S.cur!==C)return;Snd.good();if(C.res.lv?.up||C.res.find||C.res.goal)setTimeout(Snd.good,300)}else{Snd.bad();Scene.mood('dizzy')}render();$('#next')?.focus({preventScroll:true})}
@@ -124,7 +128,7 @@ home(){const w=lvl(),C=S.cur,fix=HB.toFix(w),b=S.best[key(S.sub)],dk=day()+'|'+k
  <div class="subs" role="group" aria-label="Subject">${Object.entries(SUB).map(([k,v])=>`<button data-a="sub" data-v="${k}" aria-pressed="${S.sub===k}">${v}</button>`).join('')}</div>
  ${LV.card(passes(view==='end'?S.end.group||'p56':S.group),HP.line(GROUP[(view==='end'?S.end.group:S.group)||'p56'].lv))}
  ${C?`<button class="big ${HB.rest(w)?'alt':''}" data-a="resume">Continue your ${C.group&&C.group!==S.group||!C.group&&S.group==='p4'?GROUP[C.group||'p56'].n+' ':''}dig<small>Question ${C.i+1} of ${C.plan.length}, ${C.depth} m down</small></button>`:''}
- <button class="big ${C||HB.rest(w)?'alt':''}" data-a="daily">Today’s ${SUB[S.sub]} dig<small>${done!==undefined?`You reached ${done} m. Play again for practice`:'7 questions, new every day'}</small></button>
+ <button class="big ${C||HB.rest(w)?'alt':''}" data-a="daily">Today’s ${SUB[S.sub]} dig<small>${done!==undefined?`You reached ${done} m. Play again with new questions`:'7 questions, new every day'}</small></button>
  ${HB.back(w)}
  <button class="big alt" data-a="free">Unlimited dig<small>${b?`Your best is ${b} m`:'New questions every time'}</small></button>
  ${fix.length?`<button class="big alt" data-a="fix">Fix-it dig<small>${fix.length} question${fix.length>1?'s':''} to get right this time</small></button>`:''}

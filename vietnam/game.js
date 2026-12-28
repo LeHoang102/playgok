@@ -27,15 +27,15 @@ const PLAY={daily:'Today’s voyage',free:'New voyage',era:'Era practice',fix:'S
 const roundsMax=C=>HB.worth(C,C.plan.length*3);
 // isQuiz: a topic question, not a special round. nth: how many of them came before this one. stock: how many the bank has of each difficulty.
 const isQuiz=p=>p.era!==undefined,nth=C=>C.plan.slice(0,C.i).filter(isQuiz).length,stock=t=>[1,2,3].map(n=>Q.filter(q=>q[0]===t&&q[1]===n).length);
-function start(kind,era,code,guest){const D=kind==='duel'&&HB.read(code);const seed=kind==='daily'?day():D?D.code:String(Math.random()),k=kit(seeded(seed));
+function start(kind,era,code,guest){const D=kind==='duel'&&HB.read(code);const seed=kind==='daily'?HB.daily(day()):D?D.code:String(Math.random()),k=kit(seeded(seed));
  const plan=kind==='era'?Array.from({length:5},()=>({era})):kind==='fix'||kind==='back'?(kind==='back'?HB.due():HB.toFix()).slice(0,7).map(q=>({q})):[...ERAS.map((_,i)=>({era:i})),{order:true}];
  S.cur={kind,...(D&&{code:D.code,guest:!!guest,first:guest&&guest.first}),era,seed,plan,mix:LV.mix(D?D.passes:S.lv.main,k,kind==='era'&&stock(era)),i:0,lit:0,log:[],used:[]};if(kind==='daily')S.cur.day=day();slot();view='sail';Voyage.jump(eraNow());Voyage.mood('idle');save();render()}
 function eraNow(){const C=S.cur,r=C.plan[C.i];return r.order?7:r.q!==undefined?Q[r.q][0]:r.era}
 function slot(){const C=S.cur,r=C.plan[C.i],k=kit(seeded(C.seed+'#'+C.i));msg='';Object.assign(C,{tries:0,out:[],res:null,boss:false,solo:false,loss:0,q:null,ev:null,set:[]});HP.ask(C);
- if(r.order){const n=EVENTS.length,b=[0,1,2,3].map(j=>{const lo=Math.floor(j*n/4),hi=Math.floor((j+1)*n/4);return k.pick(Array.from({length:hi-lo},(_,i)=>lo+i))});C.ev=k.mix(b);if(C.ev.every((x,i)=>x===b[i]))C.ev.reverse();C.step='ask'}
+ if(r.order){const n=EVENTS.length,b=[0,1,2,3].map(j=>{const lo=Math.floor(j*n/4),hi=Math.floor((j+1)*n/4);const l=Array.from({length:hi-lo},(_,i)=>lo+i);return HB.fixed(C)?k.pick(l):+HB.rare(l.map(i=>'e'+i),k)[0].slice(1)});C.ev=k.mix(b);if(C.ev.every((x,i)=>x===b[i]))C.ev.reverse();HB.saw(C,...b.map(i=>'e'+i));C.step='ask'}
  else if(r.q!==undefined)ask(r.q);
- else ask(LV.deal(C,nth(C),t=>{let c=Q.map((_,i)=>i).filter(i=>Q[i][0]===r.era&&Q[i][1]===t&&!C.used.includes(i));if(!c.length)return null;if(!HB.fixed(C)){const age=i=>S.seen.lastIndexOf(i),lo=Math.min(...c.map(age));c=c.filter(i=>age(i)===lo)}return k.pick(c)}))}
-function ask(i){const C=S.cur;C.q=i;C.opts=kit(seeded(C.seed+'o'+i)).mix(Q[i][3]);C.step='ask'}
+ else{const list=(era,t)=>Q.map((_,i)=>i).filter(i=>Q[i][0]===era&&Q[i][1]===t);ask(HB.fixed(C)?LV.deal(C,nth(C),t=>{const c=list(r.era,t).filter(i=>!C.used.includes(i));return c.length?k.pick(c):null}):HB.deal(C,k,{tiers:LV.tiers(C,nth(C)),topics:[r.era],list,build:i=>i}))}}
+function ask(i){const C=S.cur;C.q=i;HB.saw(C,i);C.opts=kit(seeded(C.seed+'o'+i)).mix(Q[i][3]);C.step='ask'}
 
 // ---------- answering ----------
 // A wrong answer puts out one lantern, if any is lit.
@@ -46,7 +46,7 @@ function tapEvent(x){const C=S.cur;if(C.step!=='ask')return;msg='';C.set=C.set.i
 function checkOrder(){const C=S.cur,ok=[...C.ev].sort((a,b)=>a-b),hit=C.set.filter((x,i)=>x===ok[i]).length;if(C.set.length<4)return;C.tries++;if(hit===4)return finish(C.tries===1?3:1,C.tries===1?'g':'h');
  if(!HP.hurt(C)&&C.tries<2){msg=hit?`${hit} of 4 ${hit===1?'is':'are'} in the right place. One more try, for 1 lantern.`:'None are in the right place yet. One more try, for 1 lantern.';C.set=[];return wrong()}finish(0,'b')}
 function finish(m,mark){const C=S.cur,T=C.guest?structuredClone(S):S,i=C.q;m=HB.worth(C,m);C.step='done';C.res={m,mark,lv:mark==='b'||C.guest?null:HP.win(C,LV.win(S.lv))};if(mark==='b')slip(C);C.lit+=m;C.log.push({mark,q:i});T.n++;
- if(i!==null){const k=Q[i][0],s=T.stats[k]=T.stats[k]||[0,0];s[0]++;if(mark==='g')s[1]++;C.used.push(i);T.seen=T.seen.filter(x=>x!==i).concat(i);if(mark==='g')T.miss=T.miss.filter(x=>x!==i);else if(!T.miss.includes(i))T.miss=T.miss.concat(i).slice(-30)}
+ if(i!==null){const k=Q[i][0],s=T.stats[k]=T.stats[k]||[0,0];s[0]++;if(mark==='g')s[1]++;C.used.push(i);if(mark==='g')T.miss=T.miss.filter(x=>x!==i);else if(!T.miss.includes(i))T.miss=T.miss.concat(i).slice(-30)}
  HB.note(C,i,mark,{reach:reach(C.lit),best:S.best,was:C.lit-m,now:C.lit});
  save();if(mark==='b'){Snd.bad();Voyage.mood('dizzy')}else{Snd.good();if(C.res.lv?.up||C.res.find||C.res.goal)setTimeout(Snd.good,420);Voyage.mood('happy')}render();$('#next')?.focus({preventScroll:true})}
 // Finds the player can get with this score.
@@ -82,7 +82,7 @@ home(){const C=S.cur,fix=HB.toFix(),done=S.daily[day()];
  return`${HB.today('main','Sail with Gok from the Hùng kings to today. Answer questions to light the lanterns on your boat.')}
  ${LV.card(S.lv.main,HP.line())}
  ${C?`<button class="big" data-a="resume">Continue your voyage<small>Stop ${C.i+1} of ${C.plan.length}, ${lamps(C.lit)} lit</small></button>`:''}
- <button class="big ${C?'alt':''}" data-a="daily">Today’s voyage<small>${done!==undefined?`You lit ${lamps(done)}. Play again for practice`:'8 eras and a final round, new every day'}</small></button>
+ <button class="big ${C?'alt':''}" data-a="daily">Today’s voyage<small>${done!==undefined?`You lit ${lamps(done)}. Play again with new questions`:'8 eras and a final round, new every day'}</small></button>
  ${HB.back()}
  <button class="big alt" data-a="free">New voyage<small>${S.best?`Your best is ${S.best} of ${MAX} lanterns`:'Different questions every time'}</small></button>
  ${fix.length?`<button class="big alt" data-a="fix">Second chances<small>${fix.length} question${fix.length>1?'s':''} to get right this time</small></button>`:''}

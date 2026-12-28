@@ -11,7 +11,7 @@ const day=(o=0)=>{const d=new Date;d.setDate(d.getDate()+o);return`${d.getFullYe
 
 // ---------- saved progress ----------
 const fresh=()=>({v:1,n:0,lv:{main:0},stats:{},best:0,last:'',streak:0,daily:{},finds:[],book:[],miss:[],seen:[],cur:null,mute:false});
-const LV=GokLevel,STORE=GokProgress(KEY,'gok'),HB=GokHabit({id:'gok-beast',get:()=>S,same:(a,b)=>keyOf(a)===keyOf(b),score:n=>num(n)+' footprints'});
+const LV=GokLevel,STORE=GokProgress(KEY,'gok'),HB=GokHabit({id:'gok-beast',get:()=>S,same:(a,b)=>keyOf(a)===keyOf(b),key:q=>q.q+'|'+q.ok,score:n=>num(n)+' footprints'});
 const HP=GokHealth({get:()=>S,asking:()=>view==='dig'&&!busy,save:()=>save(),late(){msg='';HP.hurt(S.cur);finish(0,'b')}});
 let S=fresh(),view='home',typed='',msg='',busy=false;
 const load=o=>{if(o&&o.v===1){S={...fresh(),...o,lv:o.lv||LV.from(o.stats)};Snd.mute=S.mute}};
@@ -22,21 +22,23 @@ STORE.onchange(()=>{const e=$('#saved');if(e)e.textContent=STORE.note()});
 
 // ---------- building questions ----------
 const keyOf=q=>q.id+'|'+q.q+'|'+q.ok;
-function make(topic,tier,k,used,free){let c=B.list.map((q,i)=>i).filter(i=>B.list[i][0]===topic&&B.list[i][1]===tier&&!used.includes('f'+i));if(!c.length)return null;
- const isGen=i=>typeof B.list[i][2]==='function';
- if(free){const age=i=>S.seen.lastIndexOf('f'+i);const f=c.filter(i=>!isGen(i)).sort((a,b)=>age(a)-age(b));const lo=f.length?age(f[0]):0;c=c.filter(i=>isGen(i)||age(i)===lo)}
- for(let tries=0;tries<12;tries++){const i=k.pick(c),r=B.list[i];if(!isGen(i))return{id:'f'+i,topic,tier,q:r[2],opts:k.mix(r[3]),ok:r[3][0],hint:r[4],why:r[5],pic:r[6]};
-  const{opts,...z}=r[2](k),q={id:'g'+i,topic,tier,...z,opts:k.mix(opts),ok:opts[0]};if(!used.includes(keyOf(q))||tries===11)return q}return null}
+// Shared sets pick with make(), so a code always gives the same questions. All other runs use HB.deal, which knows what was seen.
+function make(topic,tier,k,used){let c=B.list.map((q,i)=>i).filter(i=>B.list[i][0]===topic&&B.list[i][1]===tier&&!used.includes('f'+i));if(!c.length)return null;
+ for(let tries=0;tries<12;tries++){const i=k.pick(c),q=build(i,k);if(!isGen(i)||!used.includes(keyOf(q))||tries===11)return q}return null}
+const isGen=i=>typeof B.list[i][2]==='function';
+function build(i,k){const r=B.list[i],[topic,tier]=r;if(!isGen(i))return{id:'f'+i,topic,tier,q:r[2],opts:k.mix(r[3]),ok:r[3][0],hint:r[4],why:r[5],pic:r[6]};
+  const{opts,...z}=r[2](k),q={id:'g'+i,topic,tier,...z,opts:k.mix(opts),ok:opts[0]};return q}
 
 // isQuiz: a topic question, not a special round. nth: how many of them came before this one. stock: how many the bank has of each difficulty.
 const isQuiz=p=>typeof p==='string',nth=C=>C.plan.slice(0,C.i).filter(isQuiz).length,stock=t=>[1,2,3].map(n=>B.list.filter(q=>q[0]===t&&q[1]===n).length);
-function start(kind,topic,code,guest){const D=kind==='duel'&&HB.read(code);const seed=kind==='daily'?day():D?D.code:String(Math.random()),k=kit(seeded(seed));let plan;
+function start(kind,topic,code,guest){const D=kind==='duel'&&HB.read(code);const seed=kind==='daily'?HB.daily(day()):D?D.code:String(Math.random()),k=kit(seeded(seed));let plan;
  if(kind==='topic')plan=Array(5).fill(topic);else if(kind==='fix'||kind==='back')plan=(kind==='back'?HB.due():HB.toFix()).slice(0,7).map(q=>({q}));
- else{plan=k.mix(Object.keys(B.topics));plan.splice(3,0,{name:k.int(0,B.names.length-1)})}
+ else{plan=k.mix(Object.keys(B.topics));plan.splice(3,0,{name:D?k.int(0,B.names.length-1):+HB.rare(B.names.map((_,i)=>'n'+i),k)[0].slice(1)})}
  S.cur={kind,...(D&&{code:D.code,guest:!!guest,first:guest&&guest.first}),topic,seed,plan,mix:LV.mix(D?D.passes:S.lv.main,k,topic&&stock(topic)),i:0,pts:0,combo:0,log:[],used:[],on:[]};if(kind==='daily')S.cur.day=day();slot();view='dig';Stage.set(0,[]);Stage.mood('idle');save();render()}
 function slot(){const C=S.cur,p=C.plan[C.i],k=kit(seeded(C.seed+'#'+C.i));typed='';msg='';C.tries=0;C.out=[];C.res=null;HP.ask(C);C.boss=C.solo=false;C.loss=0;C.q=null;C.nm=null;C.said='';
  if(p.q){C.q=p.q;C.step='ask'}else if(p.name!==undefined){C.nm=p.name;C.step='ask'}
- else{C.q=LV.deal(C,nth(C),x=>make(p,x,k,C.used,!HB.fixed(C)));C.step='ask'}}
+ else{C.q=HB.fixed(C)?LV.deal(C,nth(C),x=>make(p,x,k,C.used)):HB.deal(C,k,{tiers:LV.tiers(C,nth(C)),topics:C.topic?[p]:[p,...Object.keys(B.topics).filter(t=>t!==p)],list:(t,x)=>B.list.map((_,i)=>i).filter(i=>B.list[i][0]===t&&B.list[i][1]===x).map(i=>(isGen(i)?'g':'f')+i),made:id=>id[0]==='g',build:id=>build(+id.slice(1),k)});C.step='ask'}
+ C.q?HB.sawQ(C,C.q,C.q.id[0]==='g'):HB.saw(C,'n'+C.nm)}
 
 // ---------- the animal that joins after a right answer ----------
 const soft=n=>n.replace(/^(Parasauro|Pachycephalo|Tricera|Velocirap|Brachio)/,'$1&shy;');
@@ -56,7 +58,7 @@ function nameIt(v){const C=S.cur,d=B.names[C.nm],t=v.trim();if(!t){msg='Type you
  if(tier){C.said=t;return finish(M[tier],'n'+tier)}
  typed='';msg=m?m.msg:`“${esc(t)}” is not on Gok’s list. It may still be right, but try another one.`;if(C.tries>=3){HP.hurt(C);return finish(0,'b')}Snd.fx('bad');wobble(C);save();render()}
 function finish(m,mark){const C=S.cur,T=C.guest?structuredClone(S):S,q=C.q,first=mark==='g'||mark[0]==='n';C.combo=first?C.combo+1:0;const bonus=C.combo>=3?BONUS:0;m=HB.worth(C,m);C.res={m,bonus,mark,lv:mark==='b'||C.guest?null:HP.win(C,LV.win(S.lv))};C.step='done';C.log.push({mark,t:q?q.topic:'name',q:mark==='b'&&q?q:null});if(mark==='b')slip(C);C.pts+=m+bonus;T.n++;
- if(q){const s=T.stats[q.topic]=T.stats[q.topic]||[0,0];s[0]++;if(mark==='g')s[1]++;C.used.push(q.id[0]==='f'?q.id:keyOf(q));if(q.id[0]==='f')T.seen=T.seen.filter(x=>x!==q.id).concat(q.id).slice(-150);
+ if(q){const s=T.stats[q.topic]=T.stats[q.topic]||[0,0];s[0]++;if(mark==='g')s[1]++;C.used.push(q.id[0]==='f'?q.id:keyOf(q));
   const same=x=>keyOf(x)===keyOf(q);if(mark==='g')T.miss=T.miss.filter(x=>!same(x));else if(!T.miss.some(same))T.miss=T.miss.concat(q).slice(-14)}
  HB.note(C,q,mark,{reach:reach(C.pts),best:S.best,was:C.pts-m-bonus,now:C.pts});
  if(m){const j=C.res.join=joiner(C);C.on.push(j);if(!C.guest&&!S.book.includes(j)){S.book.push(j);C.res.fresh=true}Stage.add(C.pts,j);Stage.mood('happy');Snd.fx('good');const tune=C.res.lv?.up||C.res.find||C.res.goal?'win':'join';setTimeout(()=>Snd.fx(tune),380)}else{Snd.fx('bad');Stage.mood('dizzy')}
@@ -96,7 +98,7 @@ home(){const C=S.cur,fix=HB.toFix(),b=S.best,done=S.daily[day()];
  return`${HB.today('main','Help Gok meet every beast! Answer a question right and an animal joins his trek.')}
  ${LV.card(S.lv.main,HP.line())}
  ${C?`<button class="big" data-a="resume">Back to your trek<small>Question ${C.i+1} of ${C.plan.length}, ${num(C.pts)} footprints so far</small></button>`:''}
- <button class="big ${C?'alt':''}" data-a="daily">Today’s trek<small>${done!==undefined?`You made ${num(done)} footprints. Play again for practice`:'7 questions, new every day'}</small></button>
+ <button class="big ${C?'alt':''}" data-a="daily">Today’s trek<small>${done!==undefined?`You made ${num(done)} footprints. Play again with new questions`:'7 questions, new every day'}</small></button>
  ${HB.back()}
  <button class="big alt" data-a="free">New trek<small>${b?`Your best is ${num(b)} footprints`:'Different questions every time'}</small></button>
  ${fix.length?`<button class="big alt" data-a="fix">Practise your misses<small>${fix.length} question${fix.length>1?'s':''} to get right this time</small></button>`:''}

@@ -25,12 +25,14 @@ const link=()=>STORE.connect(d=>{if(d&&d.v===1&&d.n>S.n){const{cur,end}=S;load({
 STORE.onchange(()=>{const e=$('#saved');if(e)e.textContent=STORE.note()});
 
 // ---------- building questions ----------
-// Prefer the questions seen longest ago.
-const rare=(ids,used,k,free)=>{let c=ids.filter(i=>!used.includes(i));if(!c.length)return null;if(free){const age=i=>S.seen.lastIndexOf(i),lo=Math.min(...c.map(age));if(lo<0)c=c.filter(i=>age(i)<0);else c=c.filter(i=>age(i)===lo)}return k.pick(c)};
-const quiz=(era,tier,k,used,free)=>rare(Q.map((q,i)=>'q'+i).filter(i=>{const q=Q[i.slice(1)];return q[0]===era&&q[1]===tier}),used,k,free);
+// Shared sets pick at random, so a code always gives the same questions. All other runs use HB.deal and HB.rare, which know what was seen.
+const rare=(ids,used,k,free)=>{const c=ids.filter(i=>!used.includes(i));return!c.length?null:free?HB.rare(c,k)[0]:k.pick(c)};
+const quizzes=(era,tier)=>Q.map((q,i)=>'q'+i).filter(i=>{const q=Q[i.slice(1)];return q[0]===era&&q[1]===tier}),quiz=(era,tier,k,used)=>rare(quizzes(era,tier),used,k);
 const place=(k,used,free)=>rare(P.map((_,i)=>'p'+i),used,k,free);
 const far=(a,b)=>Math.hypot(P[a][2]-P[b][2],P[a][3]-P[b][3])>25;
 function timeline(k){for(;;){const c=k.mix(T.map((_,i)=>i)).slice(0,4).sort((a,b)=>a-b);if(c.every((x,i)=>!i||T[x][0]-T[c[i-1]][0]>=(T[x][0]<1500?90:20)))return't'+c.join('-')}}
+// Of many possible timelines, take one with the events seen longest ago.
+const newTimeline=k=>{const old=id=>id.slice(1).split('-').reduce((s,x)=>s+HB.age('t'+x)+1,0),l=Array.from({length:40},()=>timeline(k));return l.reduce((a,b)=>old(b)<old(a)?b:a)};
 // What the player is choosing from, in a shuffled order.
 function lay(id,k){if(id[0]==='q')return k.mix([0,1,2,3]);if(id[0]==='t')return k.mix([0,1,2,3]);const me=+id.slice(1),pins=[me];for(const i of k.mix(P.map((_,i)=>i)))if(pins.length<4&&pins.every(j=>far(i,j)))pins.push(i);return k.mix(pins)}
 const right=C=>C.id[0]==='p'?C.lay.indexOf(+C.id.slice(1)):C.lay.indexOf(0);
@@ -41,14 +43,14 @@ const evs=C=>C.id.slice(1).split('-').map(i=>T[i]);
 
 // isQuiz: a topic question, not a special round. nth: how many of them came before this one. stock: how many the bank has of each difficulty.
 const isQuiz=p=>p==='here'||/^e\d$/.test(p),nth=C=>C.plan.slice(0,C.i).filter(isQuiz).length,stock=t=>[1,2,3].map(n=>Q.filter(q=>q[0]===+t[1]&&q[1]===n).length);
-function start(kind,topic,code,guest){const D=kind==='duel'&&HB.read(code);const seed=kind==='daily'?day():D?D.code:String(Math.random());const k=kit(seeded(seed));let plan;
+function start(kind,topic,code,guest){const D=kind==='duel'&&HB.read(code);const seed=kind==='daily'?HB.daily(day()):D?D.code:String(Math.random());const k=kit(seeded(seed));let plan;
  if(kind==='topic')plan=Array(5).fill(topic);else if(kind==='fix'||kind==='back')plan=(kind==='back'?HB.due():HB.toFix()).slice(0,7).map(id=>'='+id);
  else{const s=k.mix(['map','time']);const e=D?k.mix([0,1,2,3,4,5]).map(x=>'e'+x):['e'+k.int(0,5),'here','here','here','here'];plan=[e[0],e[1],s[0],e[2],e[3],s[1],e[4]]} // a shared set has fixed eras, because 'here' depends on the player's depth
  S.cur={kind,...(D&&{code:D.code,guest:!!guest,first:guest&&guest.first}),topic,seed,plan,mix:LV.mix(D?D.passes:S.lv.main,k,isQuiz(topic)&&stock(topic)),i:0,depth:0,combo:0,log:[],used:[]};if(kind==='daily')S.cur.day=day();slot();view='dig';Scene.jump(0);Scene.mood('idle');save();render()}
 function slot(){const C=S.cur,p=C.plan[C.i],k=kit(seeded(C.seed+'#'+C.i)),free=!HB.fixed(C);msg='';order=[];C.tries=0;C.out=[];C.res=null;HP.ask(C);C.boss=C.solo=false;C.loss=0;C.id=null;
- if(p[0]==='=')C.id=p.slice(1);else if(p==='map')C.id=place(k,C.used,free);else if(p==='time')C.id=timeline(k);
- else{C.era=p==='here'?Scene.layer(C.depth):+p[1];C.id=LV.deal(C,nth(C),t=>quiz(C.era,t,k,C.used,free))}
- C.lay=lay(C.id,k);C.step='ask'}
+ if(p[0]==='=')C.id=p.slice(1);else if(p==='map')C.id=place(k,C.used,free);else if(p==='time')C.id=free?newTimeline(k):timeline(k);
+ else{C.era=p==='here'?Scene.layer(C.depth):+p[1];C.id=!free?LV.deal(C,nth(C),t=>quiz(C.era,t,k,C.used)):HB.deal(C,k,{tiers:LV.tiers(C,nth(C)),topics:C.topic?[C.era]:[C.era,...eras.map((_,i)=>i).filter(i=>i!==C.era)],list:quizzes,build:i=>i})}
+ HB.saw(C,...(C.id[0]==='t'?C.id.slice(1).split('-').map(x=>'t'+x):[C.id]));C.lay=lay(C.id,k);C.step='ask'}
 
 // ---------- answering ----------
 // A wrong answer takes away LOSS, but never more than the player has.
@@ -60,7 +62,7 @@ function answer(i){const C=S.cur;if(busy||!C||C.step!=='ask'||C.out.includes(i))
  if(!HP.hurt(C)&&C.tries<LV.tries(C)){slip(C);Snd.bad();Scene.mood('dizzy');setTimeout(()=>{if(S.cur===C&&C.step==='ask')Scene.mood('idle')},1100);save();return render()}
  finish(0,'b')}
 async function finish(m,mark){const C=S.cur,T=C.guest?structuredClone(S):S,id=C.id,k=topicOf(id);msg='';C.combo=mark==='g'?C.combo+1:0;const bonus=C.combo>=3?BONUS:0;m=HB.worth(C,m);C.res={m,bonus,mark,lv:mark==='b'||C.guest?null:HP.win(C,LV.win(S.lv))};C.step='done';C.log.push({mark,id:mark==='b'?id:null});if(mark==='b')slip(C);C.depth+=m+bonus;T.n++;
- const s=T.stats[k]=T.stats[k]||[0,0];s[0]++;if(mark==='g')s[1]++;C.used.push(id);if(id[0]!=='t')T.seen=T.seen.filter(x=>x!==id).concat(id).slice(-150);
+ const s=T.stats[k]=T.stats[k]||[0,0];s[0]++;if(mark==='g')s[1]++;C.used.push(id);
  if(mark==='g')T.miss=T.miss.filter(x=>x!==id);else if(!T.miss.includes(id))T.miss=T.miss.concat(id).slice(-20);
  HB.note(C,id,mark,{reach:reach(C.depth),best:S.best,was:C.depth-m-bonus,now:C.depth});
  save();if(m){busy=true;Snd.dig();render();await Scene.go(C.depth,hud);busy=false;if(S.cur!==C)return;Snd.good();if(C.res.lv?.up||C.res.find||C.res.goal)setTimeout(Snd.good,300)}else{Snd.bad();Scene.mood('dizzy')}render();$('#next')?.focus({preventScroll:true})}
@@ -110,7 +112,7 @@ home(){const C=S.cur,fix=HB.toFix(),b=S.best,done=S.daily[day()];Scene.best(b);
  return`${HB.today('main','Every right answer sends Gok deeper into the past, from the Moon landing to the first cities.')}
  ${LV.card(S.lv.main,HP.line())}
  ${C?`<button class="big" data-a="resume">Continue your dig<small>Question ${C.i+1} of ${C.plan.length}, ${C.depth} m down</small></button>`:''}
- <button class="big ${C?'alt':''}" data-a="daily">Today’s dig<small>${done!==undefined?`You reached ${done} m. Play again for practice`:'7 questions, new every day'}</small></button>
+ <button class="big ${C?'alt':''}" data-a="daily">Today’s dig<small>${done!==undefined?`You reached ${done} m. Play again with new questions`:'7 questions, new every day'}</small></button>
  ${HB.back()}
  <button class="big alt" data-a="free">Unlimited dig<small>${b?`Your best is ${b} m`:'Play as many as you like'}</small></button>
  ${fix.length?`<button class="big alt" data-a="fix">Fix-it dig<small>${fix.length} question${fix.length>1?'s':''} to get right this time</small></button>`:''}
