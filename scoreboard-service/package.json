@@ -1,0 +1,13 @@
+{
+ "name": "gok-scoreboard",
+ "version": "1.0.0",
+ "private": true,
+ "type": "module",
+ "description": "The scoreboard of playgok.com: nicknames and best scores for all players.",
+ "scripts": { "deploy": "wrangler deploy", "dev": "wrangler dev", "test": "node test.mjs" },
+ "devDependencies": { "wrangler": "^4.45.0" },
+ "cloudflare": { "bindings": {
+  "DB": { "description": "Holds nicknames and best scores. Keep the suggested name." },
+  "ADMIN_KEY": { "description": "Make up a long password, at least 12 characters, and save it. You need it to remove a nickname from the scoreboard." }
+ } }
+}
