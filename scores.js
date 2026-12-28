@@ -3,7 +3,7 @@
 // The player's own record stays in this browser. A score is only sent once the player has chosen a nickname.
 // gok-scores-v1: {v:1, n: rounds counted, me: {key, nick}, next: when the nickname can change again, g: {board: {r: last 10 rounds [score, day, part], b: [best, day], w: [week, best], sa, sw: best scores already sent}}}
 {
-const API=''; // address of the scoreboard service, without a slash at the end. Empty: only the player's own record is shown
+const API='https://playgok.leminh-hoang.workers.dev'; // address of the scoreboard service, without a slash at the end. Empty: only the player's own record is shown
 const KEY='gok-scores-v1',ROOT=new URL('.',document.currentScript.src).href;
 const com=n=>n.toLocaleString('en'),of=(a,b=a+'s')=>n=>com(n)+' '+(n===1?a:b),m=n=>com(n)+' m',P2='PSLE Math and Science';
 // max: the best possible round. The service checks it too, in its own list.
