@@ -147,7 +147,8 @@ const home=()=>$('#setbtn')||page;if(home()){if(load().me?.pw)sync().then(x=>{if
 
 // ---------- buttons ----------
 // Removes the games of one player from this browser. The sound setting and the save-to-phone message are not touched.
-const clear=()=>{try{for(const k of Object.keys(localStorage))if(GAME.test(k))localStorage.removeItem(k)}catch{}};
+const clear=()=>{try{for(const k of Object.keys(localStorage))if(GAME.test(k))localStorage.removeItem(k); // and the copy that phone.js keeps for the iPhone app
+ for(const i of[0,1])document.cookie=`gok${i}=;path=/app/;max-age=0;samesite=lax${location.protocol==='https:'?';secure':''}`}catch{}};
 const bring=async(x,add)=>{const o=await unpack(x.save);let D=load();if(!add){clear();D={v:1,n:0,g:{}}}D={...D,n:D.n||1,me:{key:x.key,nick:x.nick,pw:true},next:x.next||0,rev:x.rev};delete D.sh;fresh(D);put(KEY,D);merge(here(),o);got=null;try{await sync();await send()}catch{}
  sessionStorage.setItem('gok-note','Welcome back! Your progress is here.');if(page)location.reload();else{location.hash='settings';location.reload()}};
 // After logging in: if this browser has progress of its own, the player says whose it is.
