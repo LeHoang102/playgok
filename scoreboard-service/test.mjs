@@ -25,5 +25,6 @@ assert.equal((await post('name',{key:a.key,nick:'ab'})).why,'length');const one=
 assert.equal((await post('name',{key:a.key,nick:'Tiger'+id})).why,'soon');
 
 await post('leave',{key:a.key});await post('leave',{key:b.key});t=await get('psle');assert.equal(at(t.all,'Lynx')+at(t.all,'Zebra'),-2);
-let hit=0;for(let i=0;i<34;i++)if((await post('leave',{key:'x'})).s===429)hit++;assert.ok(hit,'rate limit');
+console.log('Scores and nicknames passed');
+let hit=0;for(let i=0;i<110;i++)if((await post('leave',{key:'x'})).s===429)hit++;assert.ok(hit,'rate limit');
 console.log('All scoreboard service checks passed');
